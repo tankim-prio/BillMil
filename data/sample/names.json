@@ -1,0 +1,78 @@
+{
+ "suppliers": {
+  "padma": [
+   "Padma Thread Traders",
+   "পদ্মা থ্রেড ট্রেডার্স",
+   "Narayanganj",
+   "নারায়ণগঞ্জ"
+  ],
+  "karnaphuli": [
+   "Karnaphuli Paper House",
+   "কর্ণফুলী পেপার হাউস",
+   "Chattogram",
+   "চট্টগ্রাম"
+  ],
+  "meghna": [
+   "Meghna Packaging",
+   "মেঘনা প্যাকেজিং",
+   "Gazipur",
+   "গাজীপুর"
+  ],
+  "jamuna": [
+   "Jamuna Transport",
+   "যমুনা ট্রান্সপোর্ট",
+   "Bogura",
+   "বগুড়া"
+  ],
+  "titas": [
+   "Titas Chemicals",
+   "তিতাস কেমিক্যালস",
+   "Dhaka",
+   "ঢাকা"
+  ],
+  "surma": [
+   "Surma Electric",
+   "সুরমা ইলেকট্রিক",
+   "Sylhet",
+   "সিলেট"
+  ]
+ },
+ "items": {
+  "thread": [
+   "Sewing thread, cone",
+   "সেলাই সুতা, কোন"
+  ],
+  "buttons": [
+   "Shirt buttons",
+   "শার্টের বোতাম"
+  ],
+  "paper": [
+   "A4 paper, ream",
+   "এ৪ কাগজ, রিম"
+  ],
+  "toner": [
+   "Printer toner",
+   "প্রিন্টার টোনার"
+  ],
+  "carton": [
+   "Carton box, large",
+   "কার্টন, বড়"
+  ],
+  "tape": [
+   "Packing tape",
+   "প্যাকিং টেপ"
+  ],
+  "pallet": [
+   "Pallet hire, day",
+   "প্যালেট ভাড়া, দিন"
+  ],
+  "dye": [
+   "Fabric dye, kg",
+   "কাপড়ের রং, কেজি"
+  ],
+  "light": [
+   "LED panel light",
+   "LED প্যানেল লাইট"
+  ]
+ }
+}
