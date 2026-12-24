@@ -11,7 +11,7 @@ import httpx
 
 
 class LocalModel:
-    def __init__(self, url: str, name: str = "qwen2.5:1.5b", timeout: float = 120):
+    def __init__(self, url: str, name: str = "qwen2.5:3b", timeout: float = 120):
         self.name = name
         self.http = httpx.Client(base_url=url, timeout=timeout)
 
@@ -27,4 +27,4 @@ class LocalModel:
 
 def from_environment() -> LocalModel | None:
     url = os.environ.get("MODEL_URL")
-    return LocalModel(url, os.environ.get("MODEL_NAME", "qwen2.5:1.5b")) if url else None
+    return LocalModel(url, os.environ.get("MODEL_NAME", "qwen2.5:3b")) if url else None

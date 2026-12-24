@@ -84,7 +84,7 @@ LoRA clearly helps the model. On 100 real shop receipts from CORD, the word scor
 git clone https://github.com/tankim-prio/BillMil.git
 cd BillMil
 docker compose up                   # open http://localhost:8000
-docker compose --profile model up   # the same, with Qwen 2.5 choosing steps and writing English drafts
+docker compose --profile model up   # the same, with Qwen 2.5 choosing steps and writing English drafts (about 2 GB)
 ```
 
 Everything runs on your computer. There is no paid service and no key. API pages are at `http://localhost:8000/docs`.

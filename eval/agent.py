@@ -49,7 +49,7 @@ def main():
                              "message": r["message"], "seconds": round(time.time() - start, 1)})
                 print(json.dumps(runs[-1], ensure_ascii=False), flush=True)
     share = lambda f, rs: f"{sum(map(f, rs))}/{len(rs)}"  # noqa: E731
-    out = {"model": os.environ.get("MODEL_NAME", "qwen2.5:1.5b"), "runs": len(runs),
+    out = {"model": os.environ.get("MODEL_NAME", "qwen2.5:3b"), "runs": len(runs),
            "found_what_was_needed": share(lambda r: r["found_what_was_needed"], runs),
            "tools_used_on_average": round(statistics.mean(len(r["tools"]) for r in runs), 1),
            "model_message_accepted": share(lambda r: r["written_by"] == "model", [r for r in runs if r["lang"] == "en"]),
