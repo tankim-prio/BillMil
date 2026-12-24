@@ -1,0 +1,24 @@
+# docker compose up                      the app at http://localhost:8000
+# docker compose --profile model up      the same, with Qwen 2.5 writing the messages (about 1 GB to download)
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]  # only this computer can open it, because there is no sign-in
+    environment:
+      DATABASE_URL: postgresql://billmil:billmil@db/billmil
+      MODEL_URL: http://model:11434  # when the model is not running, templates are used
+    depends_on:
+      db: {condition: service_healthy}
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: billmil, POSTGRES_PASSWORD: billmil, POSTGRES_DB: billmil}
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck: {test: [CMD-SHELL, pg_isready -U billmil], interval: 2s, retries: 30}
+  model:
+    image: ollama/ollama
+    profiles: [model]
+    volumes: ["models:/root/.ollama"]
+    entrypoint: [sh, -c, "ollama serve & sleep 3 && ollama pull qwen2.5:1.5b && wait"]
+volumes:
+  data:
+  models:

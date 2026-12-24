@@ -1,0 +1,34 @@
+name: evaluate-agent
+# Runs the agent with Qwen 2.5 on a free runner. The result goes to its own branch for review.
+on:
+  workflow_dispatch:
+  push:
+    branches: [evaluate]
+permissions:
+  contents: write
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODEL_URL: http://localhost:11434
+      MODEL_NAME: qwen2.5:3b
+    services:
+      ollama:
+        image: ollama/ollama
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: curl -sf --retry 10 --retry-connrefused --max-time 900 "$MODEL_URL/api/pull" -d "{\"model\":\"$MODEL_NAME\",\"stream\":false}"
+      - run: python -m eval.agent
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B agent-results
+          git add eval/results/agent.json
+          git commit -m "Agent results with $MODEL_NAME"
+          git push -f origin agent-results

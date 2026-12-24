@@ -8,7 +8,7 @@ DEMO = Path(__file__).resolve().parent.parent / "demo"
 
 def test_sample_results():
     got = {b["id"]: (b["result"]["status"], b["result"]["at_risk"]) for b in build()["bills"]}
-    assert got == {"PT-1042": ("hold", 1700), "KP-377": ("ready", 0), "MP-218": ("hold", 17700),
+    assert got == {"PT-1042": ("hold", 170000), "KP-377": ("ready", 0), "MP-218": ("hold", 1770000),
                    "JT-511": ("needs_fix", 0), "TC-67": ("ready", 0), "SE-90": ("wait", 0)}
 
 

@@ -1,4 +1,4 @@
-"""Reads the sample JSON files. Step 3 replaces this with PostgreSQL."""
+"""Reads the sample JSON files. Used to build the static demo. The server uses db.py."""
 from __future__ import annotations
 
 import json
@@ -29,5 +29,6 @@ def load(folder: Path) -> dict:
         "bills": [bill(b) for b in read("bills")],
         "paid": [bill(b) for b in read("paid")],
         "bill_rows": read("bills"),
+        "paid_rows": read("paid"),
         "names": read("names"),
     }

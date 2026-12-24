@@ -1,0 +1,6 @@
+.git
+training
+tests
+models
+**/__pycache__
+*.db

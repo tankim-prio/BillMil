@@ -1,0 +1,11 @@
+{
+ "stop": ["the","a","an","is","are","do","does","we","i","to","of","for","in","on","what","who","when","how","if","my","our","can","and","it","be","with","about","you","me","tell","give","show","please","should","some","what's","বলো","বলুন","দাও","দেখাও","আমাকে","একটা","কি","কী","কে","কখন","কত","আমরা","আমি","হবে","হয়","হলে","করতে","করা","যায়","এর","ও","না","কোন","কীভাবে","টা","আছে","দিতে","দেওয়া"],
+ "intents": [
+  {"id": "due", "groups": [["due", "deadline", "this week", "next week", "শেষ তারিখ", "এই সপ্তাহ", "সপ্তাহে"], ["bill", "pay", "due", "বিল", "টাকা", "তারিখ"]]},
+  {"id": "risk", "groups": [["risk", "biggest problem", "worst", "most extra", "ঝুঁকি", "সবচেয়ে বেশি সমস্যা"]]},
+  {"id": "stuck", "groups": [["stuck", "blocked", "on hold", "problem", "wrong", "not ready", "waiting", "আটক", "আটকে", "সমস্যা", "ভুল", "অপেক্ষা"], ["bill", "invoice", "which", "what", "বিল", "কোন"]]},
+  {"id": "paid", "groups": [["already paid", "did we pay", "have we paid", "paid before", "paid bills", "আগে দিয়েছি", "আগে দেওয়া", "দিয়েছি", "টাকা দেওয়া হয়েছে"]]},
+  {"id": "pay", "groups": [["can i pay", "can we pay", "safe to pay", "ready to pay", "pay now", "pay today", "এখন কত", "দেওয়া যায়", "দেওয়া যাবে", "দিতে পারি", "এখন দিতে"], ["how much", "which", "what", "bill", "কত", "কোন", "বিল"]]},
+  {"id": "supplier", "groups": [["{supplier}"]]}
+ ]
+}

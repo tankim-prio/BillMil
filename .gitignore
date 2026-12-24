@@ -4,3 +4,4 @@ __pycache__/
 .env
 # real bills never belong in this repository
 data/private/
+*.db
