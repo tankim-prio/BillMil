@@ -6,17 +6,36 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import DDL, JSON, Date, DateTime, ForeignKey, Numeric, String, create_engine, event, select
+from sqlalchemy import DDL, JSON, Date, DateTime, ForeignKey, Numeric, String, create_engine, event, inspect, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
+from . import approval
 from .models import Bill, Line, Order, Receipt
 
 SAMPLE = Path(__file__).resolve().parent.parent / "data" / "sample"
 Money = Numeric(14, 2)
+Count = Numeric(14, 3)
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class UserRow(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(10))  # clerk | manager | director
+    password: Mapped[str] = mapped_column(String(200))  # salt and scrypt hash
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class SessionRow(Base):
+    __tablename__ = "sessions"
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)  # a hash, so a stolen backup opens nothing
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    ends: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SupplierRow(Base):
@@ -43,7 +62,7 @@ class OrderLine(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
     item: Mapped[str] = mapped_column(String(120))
-    quantity: Mapped[int]
+    quantity: Mapped[Decimal] = mapped_column(Count)
     price: Mapped[Decimal] = mapped_column(Money)
 
 
@@ -52,6 +71,7 @@ class ReceiptRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
     received_on: Mapped[date] = mapped_column(Date)
+    by: Mapped[str] = mapped_column(String(80), default="sample")
     lines: Mapped[list[ReceiptLine]] = relationship(order_by="ReceiptLine.id")
 
 
@@ -60,7 +80,7 @@ class ReceiptLine(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     receipt_id: Mapped[int] = mapped_column(ForeignKey("receipts.id"), index=True)
     item: Mapped[str] = mapped_column(String(120))
-    quantity: Mapped[int]
+    quantity: Mapped[Decimal] = mapped_column(Count)
 
 
 class BillRow(Base):
@@ -73,6 +93,9 @@ class BillRow(Base):
     due: Mapped[date | None] = mapped_column(Date)
     paid_on: Mapped[date | None] = mapped_column(Date, index=True)
     total: Mapped[Decimal] = mapped_column(Money)
+    tax: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"))
+    discount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"))
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     unclear: Mapped[dict] = mapped_column(JSON, default=dict)
     sample: Mapped[str | None] = mapped_column(String(20))
     lines: Mapped[list[BillLine]] = relationship(order_by="BillLine.id")
@@ -84,7 +107,7 @@ class BillLine(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     bill_key: Mapped[int] = mapped_column(ForeignKey("bills.key"), index=True)
     item: Mapped[str] = mapped_column(String(120))
-    quantity: Mapped[int]
+    quantity: Mapped[Decimal] = mapped_column(Count)
     price: Mapped[Decimal] = mapped_column(Money)
 
 
@@ -94,7 +117,9 @@ class DecisionRow(Base):
     __tablename__ = "decisions"
     id: Mapped[int] = mapped_column(primary_key=True)
     bill_key: Mapped[int] = mapped_column(ForeignKey("bills.key"), index=True)
-    action: Mapped[str] = mapped_column(String(20))  # yes | back | reject | later | undo
+    action: Mapped[str] = mapped_column(String(20))  # yes | back | reject | later | undo | paid
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    role: Mapped[str] = mapped_column(String(10))
     by: Mapped[str] = mapped_column(String(80))
     note: Mapped[str] = mapped_column(String(500), default="")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -119,12 +144,17 @@ def connect(url: str | None = None):
             from sqlalchemy.pool import StaticPool
 
             options["poolclass"] = StaticPool
-    return create_engine(url, pool_pre_ping=True, **options)
+    engine = create_engine(url, pool_pre_ping=True, **options)
+    if url.startswith("sqlite"):  # SQLite ignores foreign keys unless asked
+        event.listen(engine, "connect", lambda c, _: c.execute("PRAGMA foreign_keys=ON"))
+    return engine
 
 
 def set_up(engine) -> None:
     """Creates the tables, and adds the sample data to an empty database."""
     Base.metadata.create_all(engine)
+    if "tax" not in {c["name"] for c in inspect(engine).get_columns("bills")}:
+        raise RuntimeError("This database is from an older version. Remove it with: docker compose down -v")
     with Session(engine) as s, s.begin():
         if s.scalar(select(SupplierRow).limit(1)):
             return
@@ -154,7 +184,7 @@ def set_up(engine) -> None:
 def to_bill(b: BillRow) -> Bill:
     return Bill(b.number, b.supplier, b.order_id, b.billed_on, Decimal(b.total),
                 tuple(Line(x.item, x.quantity, Decimal(x.price)) for x in b.lines),
-                {k: tuple(v) for k, v in (b.unclear or {}).items()})
+                {k: tuple(v) for k, v in (b.unclear or {}).items()}, Decimal(b.tax), Decimal(b.discount))
 
 
 def orders_and_receipts(s: Session, order_id: str | None) -> tuple[list[Order], list[Receipt]]:
@@ -172,5 +202,22 @@ def paid_bills(s: Session, supplier: str) -> list[tuple[Bill, str]]:
     return [(to_bill(b), b.paid_on.isoformat()) for b in rows]
 
 
-def last_decision(b: BillRow) -> str | None:
-    return b.decisions[-1].action if b.decisions and b.decisions[-1].action != "undo" else None
+def steps(b: BillRow) -> list[approval.Step]:
+    return [approval.Step(d.action, d.user_id, d.role) for d in b.decisions if d.action != "paid"]
+
+
+def state(b: BillRow) -> str | None:
+    return approval.state(Decimal(b.total), steps(b))
+
+
+def other_bills(s: Session, bill: BillRow) -> tuple[list[Bill], list[Bill]]:
+    """Unpaid bills of the same supplier: (approved ones, earlier ones that still wait)."""
+    approved, waiting = [], []
+    for b in s.scalars(select(BillRow).where(BillRow.supplier == bill.supplier, BillRow.paid_on.is_(None),
+                                             BillRow.key != bill.key).order_by(BillRow.key)):
+        now = state(b)
+        if now in ("yes", "half"):
+            approved.append(to_bill(b))
+        elif now not in ("reject", "back") and b.key < bill.key:
+            waiting.append(to_bill(b))
+    return approved, waiting

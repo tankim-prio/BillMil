@@ -18,12 +18,15 @@ LABELS = {
     "order_no": ["order", "po", "purchase", "অর্ডার", "আদেশ"],
     "date": ["date", "dated", "তারিখ"],
     "total": ["total", "মোট", "সর্বমোট"],
-    "part": ["subtotal", "sub", "উপমোট", "vat", "ভ্যাট", "discount", "ছাড়"],
+    "vat": ["vat", "tax", "ভ্যাট", "কর"],
+    "discount": ["discount", "ছাড়"],
+    "part": ["subtotal", "sub", "উপমোট", "vat", "tax", "ভ্যাট", "কর", "discount", "ছাড়"],
     "title": ["invoice", "bill", "memo", "cash", "receipt", "বিল", "চালান", "ক্যাশ", "মেমো", "রসিদ"],
     "header": ["item", "description", "particulars", "qty", "quantity", "price", "rate", "unit", "amount", "total", "sl",
                "পণ্য", "বিবরণ", "পরিমাণ", "সংখ্যা", "দাম", "দর", "টাকা", "মূল্য", "ক্রম"],
 }
 LOOKALIKE = str.maketrans("8Gb9", "4587")  # Latin shapes read for the Bangla digits ৪ ৫ ৮ ৭
+OTHERWAY = str.maketrans("৪৭", "89")  # and the other way round, on a bill with Latin digits
 SURE = 75  # OCR confidence below this means a person must look
 MONEY = re.compile(r"^\d[\d,]*(\.\d{1,2})?$")
 DATE = [re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)"),
@@ -34,7 +37,7 @@ DATE_WORDS = re.compile(r"(?<!\d)(\d{1,2}) ([a-z]{3})[a-z]* (\d{4})(?!\d)")
 @dataclass
 class ReadLine:
     item: str
-    quantity: int
+    quantity: int | float  # 12.5 kg is possible
     price: int  # money is in paisa (1/100 taka) here, so it is always a whole number
     amount: int
     doubt: list[str] = field(default_factory=list)
@@ -47,6 +50,8 @@ class ReadBill:
     order_no: str = ""
     date: str = ""
     total: int | None = None
+    tax: int = 0
+    discount: int = 0
     lines: list[ReadLine] = field(default_factory=list)
     doubt: list[str] = field(default_factory=list)  # fields a person must look at
 
@@ -94,6 +99,8 @@ def choices(text: str) -> list[int]:
     found = [money(text)]
     if re.search(r"[0-9A-Za-z]", text) and (other := money(text.translate(LOOKALIKE))) is not None:
         found.append(other)
+    if re.search(r"[0-9]", text) and (other := money(text.translate(OTHERWAY))) is not None:
+        found.append(other)
     found += [short for v in found if (short := without_sign(v)) is not None]
     return list(dict.fromkeys(found))
 
@@ -136,6 +143,11 @@ def find_date(text: str) -> str:
     elif (hit := DATE_WORDS.search(t)) and hit.group(2) in MONTHS:
         d, m, y = int(hit.group(1)), MONTHS.index(hit.group(2)) + 1, int(hit.group(3))
     return f"{y:04d}-{m:02d}-{d:02d}" if 1 <= m <= 12 and 1 <= d <= 31 else ""
+
+
+def has(row: list[Word], kind: str) -> bool:
+    """True when the row holds one of the labels, also inside 'VAT(15%):'."""
+    return any(is_label(part, kind) for w in row for part in re.split(r"[^\w\u0980-\u09ff]+", w.text) if part)
 
 
 def value_after(row: list[Word], kind: str) -> tuple[str, bool]:
@@ -190,25 +202,45 @@ def parse(words: list[Word]) -> ReadBill:
     start = header + 1 if header is not None else last_fact + 1
     bill.supplier = _supplier(rows[:header if header is not None else max(start, 3)])
 
-    end, total_text = len(rows), None
+    end, totals, extras = len(rows), [], {"vat": None, "discount": None}
     for i in range(start, len(rows)):
-        row = rows[i]
-        if any(is_label(w.text, "total") for w in row) and not any(is_label(w.text, "part") for w in row):
-            amounts = [w.text for w in row if money(w.text) is not None]
-            if amounts:
-                total_text, end = amounts[-1], i
-                break
-        elif any(is_label(w.text, "part") for w in row):
+        amounts = [w.text for w in rows[i] if money(w.text) is not None]
+        part = has(rows[i], "part")
+        if part or (amounts and has(rows[i], "total")):
             end = min(end, i)
-    end = min(end, next((i for i in range(start, end) if any(is_label(w.text, "part") for w in rows[i])), end))
+        if not amounts:
+            continue
+        if not part and has(rows[i], "total"):
+            totals.append(amounts[-1])
+        for kind in extras:
+            if extras[kind] is None and has(rows[i], kind) and not has(rows[i], "total"):
+                extras[kind] = amounts[-1]
 
-    bill.lines, bill.total = _solve(_table(rows[start:end]), total_text)
+    bill.lines, signs = _solve(_table(rows[start:end]))
+    if not _total(bill, totals, extras, signs):
+        bill.doubt.append("total")
     for name in ("supplier", "bill_no", "date"):
         if not getattr(bill, name):
             bill.doubt.append(name)
-    if bill.total is None or bill.total != sum(x.amount for x in bill.lines):
-        bill.doubt.append("total")
     return bill
+
+
+def _total(bill: ReadBill, totals: list[str], extras: dict, signs: bool) -> bool:
+    """Goods + VAT - discount must give the printed total. Returns False when a person must look."""
+    read = _sign_first if signs else choices
+    taxes, discounts = ([0] if extras[k] is None else read(extras[k]) for k in ("vat", "discount"))
+    goods = sum(x.amount for x in bill.lines)
+    for n, text in enumerate(reversed(totals)):
+        for total in read(text):
+            for tax in taxes:
+                for discount in discounts:
+                    if total == goods + tax - discount:
+                        bill.total, bill.tax, bill.discount = total, tax, discount
+                        # an earlier total fits, but the last one does not: something between them was missed
+                        return n == 0 and total > 0
+    bill.total = read(totals[-1])[0] if totals else None
+    bill.tax, bill.discount = taxes[0], discounts[0]
+    return False
 
 
 def _supplier(rows: list[list[Word]]) -> str:
@@ -240,14 +272,14 @@ def _table(rows: list[list[Word]]) -> list[tuple[str, list[str]]]:
     return out
 
 
-def _solve(table: list[tuple[str, list[str]]], total_text: str | None) -> tuple[list[ReadLine], int | None]:
+def _solve(table: list[tuple[str, list[str]]]) -> tuple[list[ReadLine], bool]:
     """Decides which number is the quantity, price and amount: quantity × price = amount."""
     solved = [_line(item, [choices(t) for t in texts]) for item, texts in table]
     # One proven taka sign means the other prices on this bill have one too.
     signs = any(line and used_sign for line, used_sign in solved)
     if signs:
         first = [[choices(texts[0])] + [_sign_first(t) for t in texts[1:]] for _, texts in table]
-        solved = [_line(item, options) for (item, _), options in zip(table, first)]
+        solved = [_line(item, options, True) for (item, _), options in zip(table, first)]
     lines = []
     for (item, texts), (line, _) in zip(table, solved):
         if line is None:
@@ -260,15 +292,8 @@ def _solve(table: list[tuple[str, list[str]]], total_text: str | None) -> tuple[
             else:
                 quantity = choices(texts[-3])[0] // 100 if len(texts) >= 3 else 1
                 line = ReadLine(item, quantity or 1, price, amount, ["quantity", "price", "amount"])
-        elif line.quantity == 1 and not signs and without_sign(line.amount) is not None:
-            # 1 × 6573 = 6573 also fits when the 6 was a taka sign, so a person must look.
-            line.doubt.append("price")
         lines.append(line)
-    if total_text is None:
-        return lines, None
-    totals = _sign_first(total_text) if signs else choices(total_text)
-    added = sum(x.amount for x in lines)
-    return lines, next((t for t in totals if t == added), totals[0])
+    return lines, signs
 
 
 def _sign_first(text: str) -> list[int]:
@@ -277,17 +302,29 @@ def _sign_first(text: str) -> list[int]:
     return list(dict.fromkeys(short + values))
 
 
-def _line(item: str, options: list[list[int]]) -> tuple[ReadLine | None, bool]:
-    """Fewest corrections first, then the numbers closest to the amount."""
-    best = None
+def _line(item: str, options: list[list[int]], signs: bool = False) -> tuple[ReadLine | None, bool]:
+    """Fewest corrections first, then the numbers closest to the amount.
+
+    When other readings of the same numbers also fit, a person must look: 100 × 82 = 8,200
+    is right, but so is 100 × 2 = 200 if each 8 was a taka sign.
+    """
+    best, fits = None, {}
     for j in range(len(options) - 2, 0, -1):
         for i in range(j - 1, -1, -1):
             for a, amount in enumerate(options[-1]):
                 for p, price in enumerate(options[j]):
                     for q, quantity in enumerate(options[i]):
-                        if quantity and quantity % 100 == 0 and quantity // 100 * price == amount:
+                        if quantity and price and (quantity * price * 2 + 100) // 200 == amount:
                             cost = (a + p + q, -j, -i)
+                            fits.setdefault((j, i), set()).add((quantity, price, amount))
                             if best is None or cost < best[0]:
                                 sign = any(v in map(without_sign, o) for v, o in ((amount, options[-1]), (price, options[j])))
-                                best = (cost, ReadLine(item, quantity // 100, price, amount), sign)
-    return (best[1], best[2]) if best else (None, False)
+                                best = (cost, (quantity, price, amount), sign, (j, i))
+    if best is None:
+        return None, False
+    _, (quantity, price, amount), sign, place = best
+    others = fits[place] - {(quantity, price, amount)}
+    if signs:  # the signs are proven, so readings that keep them are not a real choice
+        others = {o for o in others if (without_sign(o[1]), without_sign(o[2])) != (price, amount)}
+    line = ReadLine(item, quantity // 100 if quantity % 100 == 0 else quantity / 100, price, amount, ["price"] if others else [])
+    return line, sign

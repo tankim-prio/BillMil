@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from .parse import DIGITS, ReadBill, _solve, find_date, money, rows_of, split_times
+from .parse import DIGITS, ReadBill, _solve, _total, find_date, money, rows_of, split_times
 from .words import Word
 
 BASE = "intfloat/multilingual-e5-small"
@@ -113,11 +113,11 @@ def to_bill(words: list[Word], labels: list[str], sure: list[float]) -> ReadBill
         elif item:
             name = item
     totals = [w.text for w in pick("TOTAL") if money(w.text) is not None]
-    bill.lines, bill.total = _solve(table, totals[-1] if totals else None)
+    bill.lines, signs = _solve(table)
     for field in ("supplier", "bill_no", "date"):
         if not getattr(bill, field):
             bill.doubt.append(field)
-    if bill.total is None or bill.total != sum(x.amount for x in bill.lines):
+    if not _total(bill, totals[-1:], {"vat": None, "discount": None}, signs):
         bill.doubt.append("total")
     return bill
 

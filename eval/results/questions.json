@@ -1,5 +1,26 @@
 {
- "questions": 40,
- "right": 40,
- "wrong": []
+ "tuned": {
+  "questions": 73,
+  "right": 73,
+  "wrong": []
+ },
+ "new": {
+  "questions": 40,
+  "right": 27,
+  "wrong": [
+   "Is anything blocking payment right now?",
+   "Which invoices should I not pay?",
+   "কোন বিলগুলো ঠিক আছে?",
+   "আজ কত টাকা ছাড়তে পারি?",
+   "Where could we lose the most money?",
+   "What must be paid before next Thursday?",
+   "৬০ হাজার টাকার বিলে কার সই লাগে?",
+   "Can we pay before delivery?",
+   "বিল পাওয়ার কত দিনের মধ্যে টাকা দিতে হয়?",
+   "মাল খারাপ এলে কী করব?",
+   "The vendor increased the rate after we ordered",
+   "We got 80 of 100 pieces, how much do we pay?",
+   "ব্যাংকের তথ্য পাল্টাতে বলেছে, কী করণীয়?"
+  ]
+ }
 }

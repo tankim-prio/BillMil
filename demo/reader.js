@@ -8,13 +8,15 @@ const Reader = (() => {
     order_no: ['order', 'po', 'purchase', 'অর্ডার', 'আদেশ'],
     date: ['date', 'dated', 'তারিখ'],
     total: ['total', 'মোট', 'সর্বমোট'],
-    part: ['subtotal', 'sub', 'উপমোট', 'vat', 'ভ্যাট', 'discount', 'ছাড়'],
+    vat: ['vat', 'tax', 'ভ্যাট', 'কর'],
+    discount: ['discount', 'ছাড়'],
+    part: ['subtotal', 'sub', 'উপমোট', 'vat', 'tax', 'ভ্যাট', 'কর', 'discount', 'ছাড়'],
     title: ['invoice', 'bill', 'memo', 'cash', 'receipt', 'বিল', 'চালান', 'ক্যাশ', 'মেমো', 'রসিদ'],
     header: ['item', 'description', 'particulars', 'qty', 'quantity', 'price', 'rate', 'unit', 'amount', 'total', 'sl',
       'পণ্য', 'বিবরণ', 'পরিমাণ', 'সংখ্যা', 'দাম', 'দর', 'টাকা', 'মূল্য', 'ক্রম'],
   };
   const SURE = 75;
-  const LOOKALIKE = { 8: '4', G: '5', b: '8', 9: '7' };
+  const LOOKALIKE = { 8: '4', G: '5', b: '8', 9: '7' }, OTHERWAY = { '৪': '8', '৭': '9' };
   const latin = (s) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
   const trim = (s, set) => { let a = 0, b = s.length; while (a < b && set.includes(s[a])) a += 1; while (b > a && set.includes(s[b - 1])) b -= 1; return s.slice(a, b); };
   const plain = (s) => trim(latin(s).toLowerCase(), " .:;,#|-_()[]*'\"");
@@ -46,6 +48,7 @@ const Reader = (() => {
   function choices(text) {
     const found = [money(text)];
     if (/[0-9A-Za-z]/.test(text)) { const other = money(text.replace(/[8Gb9]/g, (c) => LOOKALIKE[c])); if (other !== null) found.push(other); }
+    if (/[0-9]/.test(text)) { const other = money(text.replace(/[৪৭]/g, (c) => OTHERWAY[c])); if (other !== null) found.push(other); }
     return unique(found.concat(found.map(withoutSign).filter((v) => v !== null)));
   }
   function signFirst(text) { const v = choices(text); return unique(v.map(withoutSign).filter((x) => x !== null).concat(v)); }
@@ -121,32 +124,35 @@ const Reader = (() => {
     }
     return out;
   }
-  function lineOf(item, options) {
+  /* Fewest corrections first. When other readings of the same numbers also fit, a person must look. */
+  function lineOf(item, options, signs = false) {
     let best = null;
-    const less = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    const fits = new Map(), less = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
     for (let j = options.length - 2; j > 0; j -= 1) for (let i = j - 1; i >= 0; i -= 1) {
       options.at(-1).forEach((amount, a) => options[j].forEach((price, p) => options[i].forEach((quantity, q) => {
-        if (quantity && quantity % 100 === 0 && (quantity / 100) * price === amount) {
-          const cost = [a + p + q, -j, -i];
+        if (quantity && price && Math.floor((quantity * price * 2 + 100) / 200) === amount) {
+          const cost = [a + p + q, -j, -i], place = `${j},${i}`;
+          if (!fits.has(place)) fits.set(place, new Map());
+          fits.get(place).set(`${quantity},${price},${amount}`, [quantity, price, amount]);
           if (!best || less(cost, best.cost) < 0) {
             const sign = [[amount, options.at(-1)], [price, options[j]]].some(([v, o]) => o.map(withoutSign).includes(v));
-            best = { cost, sign, line: { item, quantity: quantity / 100, price, amount, doubt: [] } };
+            best = { cost, sign, place, values: [quantity, price, amount] };
           }
         }
       })));
     }
-    return best ? [best.line, best.sign] : [null, false];
+    if (!best) return [null, false];
+    const [quantity, price, amount] = best.values;
+    let others = [...fits.get(best.place).values()].filter((o) => o.join() !== best.values.join());
+    if (signs) others = others.filter((o) => withoutSign(o[1]) !== price || withoutSign(o[2]) !== amount);
+    return [{ item, quantity: quantity / 100, price, amount, doubt: others.length ? ['price'] : [] }, best.sign];
   }
-  function solve(table, totalText) {
+  function solve(table) {
     let solved = table.map(([item, texts]) => lineOf(item, texts.map(choices)));
     const signs = solved.some(([line, sign]) => line && sign);
-    if (signs) solved = table.map(([item, texts]) => lineOf(item, [choices(texts[0])].concat(texts.slice(1).map(signFirst))));
+    if (signs) solved = table.map(([item, texts]) => lineOf(item, [choices(texts[0])].concat(texts.slice(1).map(signFirst)), true));
     const lines = table.map(([item, texts], n) => {
-      const line = solved[n][0];
-      if (line) {
-        if (line.quantity === 1 && !signs && withoutSign(line.amount) !== null) line.doubt.push('price');
-        return line;
-      }
+      if (solved[n][0]) return solved[n][0];
       const options = texts.map((t) => (signs ? signFirst(t) : choices(t)));
       const price = options.at(-2)[0], amount = options.at(-1)[0];
       for (const p of options.at(-2)) for (const a of options.at(-1)) {
@@ -155,14 +161,22 @@ const Reader = (() => {
       const quantity = texts.length >= 3 ? Math.floor(choices(texts.at(-3))[0] / 100) : 1;
       return { item, quantity: quantity || 1, price, amount, doubt: ['quantity', 'price', 'amount'] };
     });
-    if (totalText === null) return [lines, null];
-    const totals = signs ? signFirst(totalText) : choices(totalText), added = lines.reduce((n, x) => n + x.amount, 0);
-    return [lines, totals.includes(added) ? added : totals[0]];
+    return [lines, signs];
+  }
+  /* Goods + VAT - discount must give the printed total. Returns false when a person must look. */
+  function setTotal(bill, totals, extras, signs) {
+    const read = signs ? signFirst : choices, [taxes, discounts] = ['vat', 'discount'].map((k) => (extras[k] === null ? [0] : read(extras[k])));
+    const goods = bill.lines.reduce((n, x) => n + x.amount, 0);
+    for (let n = 0; n < totals.length; n += 1) for (const total of read(totals.at(-1 - n))) for (const tax of taxes) for (const discount of discounts) {
+      if (total === goods + tax - discount) { Object.assign(bill, { total, tax, discount }); return n === 0 && total > 0; }
+    }
+    Object.assign(bill, { total: totals.length ? read(totals.at(-1))[0] : null, tax: taxes[0], discount: discounts[0] });
+    return false;
   }
 
   function parse(words) {
     const rows = rowsOf(splitTimes(words));
-    const bill = { supplier: '', bill_no: '', order_no: '', date: '', total: null, lines: [], doubt: [] };
+    const bill = { supplier: '', bill_no: '', order_no: '', date: '', total: null, tax: 0, discount: 0, lines: [], doubt: [] };
     let header = rows.findIndex((r) => r.filter((w) => isLabel(w.text, 'header')).length >= (r.some((w) => money(w.text)) ? 3 : 2));
     if (header < 0) header = null;
     let lastFact = -1;
@@ -181,18 +195,20 @@ const Reader = (() => {
     }
     const start = header !== null ? header + 1 : lastFact + 1;
     bill.supplier = supplierOf(rows.slice(0, header !== null ? header : Math.max(start, 3)));
-    let end = rows.length, totalText = null;
-    const has = (row, kind) => row.some((w) => isLabel(w.text, kind));
+    let end = rows.length;
+    const totals = [], extras = { vat: null, discount: null };
+    const has = (row, kind) => row.some((w) => w.text.split(/[^\p{L}\p{N}_\u0980-\u09ff]+/u).some((part) => part && isLabel(part, kind)));
     for (let i = start; i < rows.length; i += 1) {
-      if (has(rows[i], 'total') && !has(rows[i], 'part')) {
-        const amounts = rows[i].filter((w) => money(w.text) !== null).map((w) => w.text);
-        if (amounts.length) { totalText = amounts.at(-1); end = i; break; }
-      } else if (has(rows[i], 'part')) end = Math.min(end, i);
+      const amounts = rows[i].filter((w) => money(w.text) !== null).map((w) => w.text), part = has(rows[i], 'part'), total = has(rows[i], 'total');
+      if (part || (amounts.length && total)) end = Math.min(end, i);
+      if (!amounts.length) continue;
+      if (!part && total) totals.push(amounts.at(-1));
+      for (const kind of Object.keys(extras)) if (extras[kind] === null && has(rows[i], kind) && !total) extras[kind] = amounts.at(-1);
     }
-    for (let i = start; i < end; i += 1) if (has(rows[i], 'part')) { end = i; break; }
-    [bill.lines, bill.total] = solve(tableOf(rows.slice(start, end)), totalText);
+    const [lines, signs] = solve(tableOf(rows.slice(start, end)));
+    bill.lines = lines;
+    if (!setTotal(bill, totals, extras, signs)) bill.doubt.push('total');
     for (const name of ['supplier', 'bill_no', 'date']) if (!bill[name]) bill.doubt.push(name);
-    if (bill.total === null || bill.total !== bill.lines.reduce((n, x) => n + x.amount, 0)) bill.doubt.push('total');
     return bill;
   }
   return { parse, money, distance };

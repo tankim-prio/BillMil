@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from . import db
 from .ask import load_policy, search
-from .view import paisa
+from .view import number, paisa
 
 
 def _bill(s: Session, key: int) -> db.BillRow:
@@ -19,7 +19,7 @@ def find_order(s: Session, key: int) -> dict:
     if not order:
         return {"found": False}
     return {"found": True, "order": order.id,
-            "lines": [{"item": x.item, "quantity": x.quantity, "price": paisa(x.price)} for x in order.lines]}
+            "lines": [{"item": x.item, "quantity": number(x.quantity), "price": paisa(x.price)} for x in order.lines]}
 
 
 def get_receipts(s: Session, key: int) -> dict:
@@ -27,16 +27,16 @@ def get_receipts(s: Session, key: int) -> dict:
     found = s.scalars(select(db.ReceiptRow).where(db.ReceiptRow.order_id == _bill(s, key).order_id)
                       .order_by(db.ReceiptRow.received_on))
     return {"deliveries": [{"date": r.received_on.isoformat(),
-                            "lines": [{"item": x.item, "quantity": x.quantity} for x in r.lines]} for r in found]}
+                            "lines": [{"item": x.item, "quantity": number(x.quantity)} for x in r.lines]} for r in found]}
 
 
 def find_similar_bills(s: Session, key: int) -> dict:
-    """Paid bills from this supplier with the same number, order or total."""
+    """Other bills from this supplier with the same number, order or total."""
     b = _bill(s, key)
     from .matching import normal_number
 
-    same = [{"number": p.number, "date": p.billed_on.isoformat(), "paid_on": p.paid_on.isoformat(), "total": paisa(p.total)}
-            for p in s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.paid_on.is_not(None)))
+    same = [{"number": p.number, "date": p.billed_on.isoformat(), "paid_on": p.paid_on.isoformat() if p.paid_on else None, "total": paisa(p.total)}
+            for p in s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.key != key))
             if normal_number(p.number) == normal_number(b.number) or p.total == b.total or p.order_id == b.order_id]
     return {"bills": same}
 
@@ -50,7 +50,8 @@ def supplier_history(s: Session, key: int) -> dict:
 
 RULE_WORDS = {"over_quantity": "missing goods pay only for what arrived", "over_price": "price higher than the order",
               "not_received": "never pay before the goods arrive", "no_order": "new written order", "not_on_order": "new written order",
-              "total_mismatch": "supplier must send a corrected bill"}
+              "total_mismatch": "supplier must send a corrected bill", "high_tax": "supplier must send a corrected bill",
+              "future_date": "supplier must send a corrected bill"}
 
 
 def search_policy(s: Session, key: int, words: str = "") -> dict:

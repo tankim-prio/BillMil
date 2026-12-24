@@ -10,9 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from billmil.matching import check_bill
-from billmil.models import Bill, Line, Order, Receipt
+from billmil.matching import STATUS_OF, check_bill
+from billmil.models import Bill, Line, Order, Receipt, money
 from billmil.reading.parse import parse
+from billmil.view import result_json
 from eval.read_rules import rows, words
 
 DEMO = Path(__file__).resolve().parent.parent / "demo"
@@ -33,48 +34,56 @@ def test_reader_gives_the_same_answer():
         assert got == asdict(parse(page))
 
 
+TODAY = date(2026, 12, 24)
+
+
 def random_case(seed: int):
     rng = random.Random(seed)
     items = ["a", "b", "c", "d"]
 
     def lines(n):
-        return tuple(Line(rng.choice(items), rng.choice([1, 5, 10]), Decimal(rng.choice([2, 3, 4]))) for _ in range(n))
+        return tuple(Line(rng.choice(items), Decimal(rng.choice(["1", "5", "10", "2.5", "0.125"])),
+                          Decimal(rng.choice(["2", "3", "4", "3.33"]))) for _ in range(n))
 
     day = date(2026, 12, 20)
     order = Order("PO-1", rng.choice(["s", "s", "t"]), tuple(Line(i, 10, Decimal(3)) for i in items[:3]))
     receipts = [Receipt("PO-1", day, lines(rng.randint(1, 5))) for _ in range(rng.randint(0, 2))]
-    paid = []
-    for n in range(rng.randint(0, 2)):
+    past = {"paid": [], "approved": [], "waiting": []}
+    for n in range(rng.randint(0, 3)):
         x = lines(2)
-        paid.append(Bill(rng.choice(["B 1", f"P-{n}"]), "s", rng.choice(["PO-1", "PO-2"]),
-                         day - timedelta(days=rng.randint(0, 12)), sum(i.amount for i in x), x))
+        past[rng.choice(list(past))].append(
+            Bill(rng.choice(["B 1", f"P-{n}", "বি-১"]), "s", rng.choice(["PO-1", "PO-2"]),
+                 day - timedelta(days=rng.randint(0, 12)), sum(i.amount for i in x), x))
     x = lines(rng.randint(1, 3))
-    total = sum(i.amount for i in x) + rng.choice([0, 0, 0, 5])
-    return Bill("B-1", "s", rng.choice(["PO-1", "PO-1", "PO-9"]), day, total, x), order, receipts, paid
+    goods = sum(i.amount for i in x)
+    tax, discount = rng.choice([Decimal(0), money(goods * Decimal("0.15")), Decimal(9)]), Decimal(rng.choice([0, 0, 1]))
+    return (Bill(rng.choice(["B-1", "বি-১", "?"]), "s", rng.choice(["PO-1", "PO-1", "PO-9"]), day + timedelta(days=rng.choice([0, 0, 5, 6])),
+                 goods + tax - discount + rng.choice([0, 0, 0, 5]), x, {}, tax, discount), order, receipts, past)
 
 
 def test_rules_give_the_same_answer():
-    cases = [random_case(s) for s in range(400)]
+    cases = [random_case(s) for s in range(1500)]
 
     def js_lines(ls):
-        return [{"item": x.item, "quantity": x.quantity, "price": int(x.price * 100)} for x in ls]
+        return [{"item": x.item, "quantity": float(x.quantity), "price": int(x.price * 100)} for x in ls]
 
     def js_bill(b):
-        return {"id": b.id, "supplier": b.supplier, "order_id": b.order_id, "date": b.billed_on.isoformat(),
-                "total": int(b.total * 100), "lines": js_lines(b.lines)}
+        return {"id": b.id, "supplier": b.supplier, "order_id": b.order_id, "date": b.billed_on.isoformat(), "total": int(b.total * 100),
+                "tax": int(b.tax * 100), "discount": int(b.discount * 100), "lines": js_lines(b.lines)}
 
     data = [{"bill": js_bill(b), "orders": [{"id": o.id, "supplier": o.supplier, "lines": js_lines(o.lines)}],
              "receipts": [{"order_id": r.order_id, "lines": js_lines(r.lines)} for r in rs],
-             "paid": [js_bill(p) for p in ps]} for b, o, rs, ps in cases]
+             "past": {k: [js_bill(p) for p in ps] for k, ps in past.items()}} for b, o, rs, past in cases]
     js = node("const R=require('./rules.js');const d=JSON.parse(require('fs').readFileSync(0));"
-              "console.log(JSON.stringify(d.map(c=>R.check(c.bill,c.orders,c.receipts,c.paid))))", data)
+              "console.log(JSON.stringify(d.map(c=>R.check(c.bill,c.orders,c.receipts,c.past,undefined,'2026-12-24'))))", data)
     seen = set()
-    for (b, o, rs, ps), got in zip(cases, js):
-        want = check_bill(b, [o], rs, ps)
-        assert (got["status"], got["at_risk"]) == (want.status, int(want.at_risk * 100))
-        assert [f["code"] for f in got["findings"]] == [f.code for f in want.findings]
-        seen |= {f.code for f in want.findings}
-    assert len(seen) >= 7  # the random cases really cover the rules
+    for (b, o, rs, past), got in zip(cases, js):
+        want = result_json(check_bill(b, [o], rs, past["paid"], approved=past["approved"], waiting=past["waiting"], today=TODAY))
+        assert (got["status"], got["at_risk"]) == (want["status"], want["at_risk"])
+        for f, w in zip(got["findings"], want["findings"], strict=True):
+            assert f["code"] == w["code"] and str(f.get("expected")) == str(w["expected"]) and str(f.get("actual")) == str(w["actual"])
+        seen |= {f["code"] for f in want["findings"]}
+    assert seen == set(STATUS_OF) - {"unclear_number"}  # the random cases reach every rule
 
 
 def test_questions_get_the_same_answer():
@@ -82,7 +91,7 @@ def test_questions_get_the_same_answer():
     from scripts.build_demo import build
 
     root = DEMO.parent
-    asked = [q["q"] for q in json.loads((root / "eval" / "questions.json").read_text(encoding="utf-8"))]
+    asked = [q["q"] for f in ("questions", "questions_new") for q in json.loads((root / "eval" / f"{f}.json").read_text(encoding="utf-8"))]
     asked += ["Pay padma?", "পদ্মার বিল আটকে আছে কেন", "returned items", "xyz", "late late late", "ছবি রাখতে হবে?"]
     data = build()
     js = node("const A=require('./ask.js');const d=JSON.parse(require('fs').readFileSync(0));"

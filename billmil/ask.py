@@ -20,6 +20,7 @@ from sqlalchemy import Date, String, bindparam, text
 from .link import _key, likeness
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+EDGE = "[^\\w\u09bc-\u09cd\u0981-\u0983\u09d7]"  # not part of a word; Python does not count Bangla vowel signs as word characters
 LEAST = 3.2  # a rule scoring lower than this is not an answer
 
 
@@ -51,6 +52,20 @@ def tokens(s: str) -> list[str]:
     words = [w for w in ("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in clean(s))).split()
              if w not in settings()["stop"]]
     return words + ["^" + w[:4] for w in words if len(w) >= 4]
+
+
+def language(text: str) -> str:
+    return "bn" if re.search("[\u0980-\u09f1]", text) else "en"
+
+
+def usual_words(question: str) -> str:
+    """Replaces words like 'vendor' or 'broken' with the words that the rules use."""
+    q = f" {clean(question)} "
+    for word, others in settings()["same"].items():
+        for o in others:
+            # a Bangla word may carry an ending, a Latin word may not
+            q = re.sub(f"(?<={EDGE}){re.escape(o)}" + ("" if language(o) == "bn" else f"(?={EDGE})"), word, q)
+    return q.strip()
 
 
 def search(question: str, policy: list[dict]) -> list[tuple[float, dict]]:
@@ -97,9 +112,9 @@ def understand(question: str, names: dict[str, list[str]]) -> dict:
     for intent in settings()["intents"]:
         if all(any((supplier if w == "{supplier}" else w in q) for w in group) for group in intent["groups"]):
             return {"kind": intent["id"], "supplier": supplier}
-    lang = "bn" if re.search("[\u0980-\u09f1]", question) else "en"
-    found = search(question, [p for p in _policy() if p["lang"] == lang])
-    if found and found[0][0] >= LEAST and covered(question, found[0][1]) >= 0.4:
+    words = usual_words(question)
+    found = search(words, [p for p in _policy() if p["lang"] == language(question)])
+    if found and found[0][0] >= LEAST and covered(words, found[0][1]) >= 0.4:
         return {"kind": "policy", "supplier": None, "rules": [p["number"] for s, p in found[:2] if s >= found[0][0] * 0.7]}
     return {"kind": "unknown", "supplier": None}
 

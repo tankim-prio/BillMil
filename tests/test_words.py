@@ -45,3 +45,32 @@ def test_reads_the_text_inside_a_pdf():
 def test_refuses_other_files(data):
     with pytest.raises(CannotRead):
         from_file(data)
+
+
+def page(*rows):
+    """Words of a bill, from rows of (x, text)."""
+    from billmil.reading.words import Word
+
+    return [Word(t, x, y * 40, x + 12 * len(t), y * 40 + 22) for y, row in enumerate(rows) for x, t in row]
+
+
+HEAD = [[(0, "Titas"), (90, "Chemicals")], [(0, "Bill"), (60, "No:"), (110, "TC-9")], [(0, "Date:"), (90, "2026-12-20")],
+        [(0, "Item"), (300, "Qty"), (400, "Rate"), (550, "Amount")]]
+
+
+def test_vat_discount_and_part_quantity():
+    bill = parse(page(*HEAD, [(0, "Dye"), (300, "12.5"), (400, "410.00"), (550, "5,125.00")], [(0, "Subtotal"), (550, "5,125.00")],
+                      [(0, "Discount"), (550, "125.00")], [(0, "VAT(15%):"), (550, "750.00")], [(0, "Grand"), (80, "Total"), (550, "5,750.00")]))
+    assert (bill.total, bill.tax, bill.discount, bill.doubt) == (575000, 75000, 12500, [])
+    assert [(x.quantity, x.price, x.amount) for x in bill.lines] == [(12.5, 41000, 512500)]
+
+
+def test_a_total_that_ignores_later_rows_is_doubted():
+    bill = parse(page(*HEAD, [(0, "Dye"), (300, "10"), (400, "410"), (550, "4100")], [(0, "Total"), (550, "4100")], [(0, "Grand"), (80, "total"), (550, "4715")]))
+    assert "total" in bill.doubt
+
+
+@pytest.mark.parametrize("numbers", [("100", "82", "8200"), ("200", "৮39", "৮7৪০০")])
+def test_numbers_that_fit_in_two_ways_are_doubted(numbers):
+    bill = parse(page(*HEAD, [(0, "Labels"), *zip((300, 400, 550), numbers)], [(0, "Total"), (550, numbers[2])]))
+    assert "price" in bill.lines[0].doubt

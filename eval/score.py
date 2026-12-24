@@ -14,7 +14,7 @@ def facts(bill) -> dict[str, list[str]]:
     """Every value on a ReadBill, by field. Money is in paisa."""
     out = {f: [_same(v)] if (v := getattr(bill, f)) not in ("", None) else [] for f in FIELDS[:5]}
     for f in FIELDS[5:]:
-        out[f] = [_same(getattr(x, f)) for x in bill.lines]
+        out[f] = [f"{x.quantity:g}" if f == "quantity" else _same(getattr(x, f)) for x in bill.lines]
     return out
 
 
@@ -23,7 +23,7 @@ def true_facts(t: dict) -> dict[str, list[str]]:
     out = {f: [_same(t[f])] for f in FIELDS[:4]}
     out["total"] = [paisa(t["total"])]
     out["item"] = [_same(x["item"]) for x in t["lines"]]
-    out["quantity"] = [str(x["quantity"]) for x in t["lines"]]
+    out["quantity"] = [f"{x['quantity']:g}" for x in t["lines"]]
     out["price"] = [paisa(x["price"]) for x in t["lines"]]
     out["amount"] = [paisa(x["amount"]) for x in t["lines"]]
     return out

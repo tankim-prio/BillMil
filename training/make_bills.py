@@ -1,9 +1,9 @@
 """Draws made-up supplier bills in Bangla and English, with the right answers.
 
 Real bills are private and few, so training uses these. Every word is drawn on
-its own, which gives its exact place and label. Layouts "D" and "E" and a share
-of the suppliers and items are kept for testing only, so a score on the test set
-says how well reading works on bills that look new.
+its own, which gives its exact place and label. Layouts "D" and "E", the last four
+suppliers and the last six items are kept for testing only, so a score on the test
+set says how well reading works on bills that look new.
 """
 from __future__ import annotations
 
@@ -50,6 +50,8 @@ W = {  # words for printed labels: (English choices, Bangla choices)
     "amount": (("Amount", "Total"), ("টাকা", "মূল্য")),
     "total": (("Total", "Grand Total", "Total Amount"), ("মোট", "সর্বমোট", "মোট টাকা")),
     "sub": (("Subtotal",), ("উপমোট",)),
+    "vat": (("VAT", "VAT (15%)", "Tax"), ("ভ্যাট",)),
+    "discount": (("Discount",), ("ছাড়",)),
     "thanks": (("Thank you for your business", "Goods once sold are not returned"),
                ("আমাদের সাথে থাকার জন্য ধন্যবাদ", "বিক্রীত মাল ফেরত হয় না")),
     "sign": (("Authorised signature",), ("অনুমোদিত স্বাক্ষর",)),
@@ -126,18 +128,23 @@ def money(n: int, rng: random.Random, style: int) -> str:
 
 
 def facts(rng: random.Random, test: bool) -> dict:
-    s = rng.choice(SUPPLIERS[12:] if test and rng.random() < 0.7 else SUPPLIERS[:12])
-    pool = ITEMS[18:] + ITEMS[:6] if test else ITEMS[:18]
+    s = rng.choice(SUPPLIERS[12:] if test else SUPPLIERS[:12])
+    pool = ITEMS[18:] if test else ITEMS[:18]
     lines = []
     for en, bn, price in rng.sample(pool, rng.randint(1, 5)):
         q = rng.choice([1, 2, 5, 8, 10, 12, 20, 25, 30, 40, 50, 60, 75, 100, 120, 200, 250, 500])
         p = max(1, round(price * rng.uniform(0.8, 1.2)))
-        lines.append({"name": (en, bn), "quantity": q, "price": p, "amount": q * p})
+        if rng.random() < 0.08:
+            q, p = q + 0.5, 2 * p  # goods sold by weight or length
+        lines.append({"name": (en, bn), "quantity": q, "price": p, "amount": round(q * p)})
     d = (2026, rng.randint(1, 12), rng.randint(1, 28))
     prefix = "".join(rng.sample("ABCDEFGHJKLMNPRSTUVW", 2))
+    goods = sum(x["amount"] for x in lines)
+    discount = round(goods * rng.choice([0.02, 0.05])) if rng.random() < 0.12 else 0
+    tax = round((goods - discount) * rng.choice([0.05, 0.075, 0.15])) if rng.random() < 0.3 else 0
     return {"supplier": s, "place": rng.choice(PLACES), "bill_no": f"{prefix}-{rng.randint(10, 9999)}",
             "order_no": f"PO-{rng.randint(100, 999)}", "date": d, "lines": lines,
-            "total": sum(x["amount"] for x in lines)}
+            "goods": goods, "discount": discount, "tax": tax, "total": goods - discount + tax}
 
 
 def date_text(d, rng) -> str:
@@ -148,9 +155,10 @@ def date_text(d, rng) -> str:
 
 def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
     k = int(lang == "bn")
-    pg = Page(rng, lang, 1000, 620 + 74 * len(f["lines"]))
+    pg = Page(rng, lang, 1000, 620 + 74 * len(f["lines"]) + 46 * 3 * bool(f.get("tax") or f.get("discount")))
     style, taka = rng.randrange(4), rng.random() < 0.3
     cash = lambda n: ("৳" if taka else "") + money(n, rng, style)  # noqa: E731
+    extras = [(k, f[k2]) for k, k2 in (("sub", "goods"), ("discount", "discount"), ("vat", "tax")) if f.get(k2) and (f.get("tax") or f.get("discount"))]
     dt = date_text(f["date"], rng)
     if k:
         dt = dt if dt[-3:].isdigit() and not any(c.isalpha() for c in dt) else f"{f['date'][2]:02d}/{f['date'][1]:02d}/{f['date'][0]}"
@@ -204,9 +212,11 @@ def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
             pg.text(cols[3], y, cash(x["amount"]), 25, "AMOUNT", right=True)
         pg.line(y + 20)
         y += 72
-        if layout == "B" and rng.random() < 0.5:
-            pg.text(740, y, pg.say("sub"), 24, right=True)
-            pg.text(940, y, cash(f["total"]), 24, right=True)
+        if not extras and layout == "B" and rng.random() < 0.5:
+            extras = [("sub", f["total"])]
+        for key, amount in extras:
+            pg.text(740, y, pg.say(key), 24, right=True)
+            pg.text(940, y, cash(amount), 24, right=True)
             y += 46
         pg.text(740, y, pg.say("total"), 29, bold=True, right=True)
         pg.text(940, y, cash(f["total"]), 29, "TOTAL", bold=True, right=True)
@@ -234,6 +244,10 @@ def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
                 pg.text(800, y, cash(x["amount"]), 24, "AMOUNT", right=True)
         pg.line(y + 20, 200, 800)
         y += 70
+        for key, amount in extras:
+            pg.text(200, y, pg.say(key), 24)
+            pg.text(800, y, cash(amount), 24, right=True)
+            y += 44
         pg.text(200, y, pg.say("total"), 28, bold=True)
         pg.text(800, y, cash(f["total"]), 28, "TOTAL", bold=True, right=True)
     pg.text(60, y + 90, pg.say("thanks"), 20)
@@ -241,6 +255,7 @@ def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
         pg.text(940, y + 130, pg.say("sign"), 20, right=True)
 
     truth = {"supplier": f["supplier"][k], "bill_no": f["bill_no"], "order_no": f["order_no"],
+             "tax": str(f.get("tax", 0)), "discount": str(f.get("discount", 0)),
              "date": "{:04d}-{:02d}-{:02d}".format(*f["date"]), "total": str(f["total"]),
              "lines": [{"item": x["name"][k], "quantity": x["quantity"], "price": str(x["price"]),
                         "amount": str(x["amount"])} for x in f["lines"]], "lang": lang, "layout": layout}
@@ -255,6 +270,24 @@ def photograph(d: Drawn, rng: random.Random) -> Image.Image:
     shade = rng.uniform(0.75, 1.0)
     noise = Image.effect_noise(img.size, rng.uniform(4, 16)).convert("RGB")
     return Image.blend(img.point(lambda v: int(v * shade)), noise, rng.uniform(0.02, 0.10))
+
+
+def badly_photographed(d: Drawn, rng: random.Random) -> Image.Image:
+    """Tilted up to 10 degrees, seen from an angle, sometimes dark, on its side or upside down."""
+    img = photograph(d, rng)
+    w, h = img.size
+    table = tuple(rng.randint(60, 140) for _ in range(3))
+    big = Image.new("RGB", (int(w * 1.16), int(h * 1.16)), table)
+    big.paste(img, (int(w * 0.08), int(h * 0.08)))
+    w, h = big.size
+    lean = [rng.uniform(0, 0.05) for _ in range(4)]
+    big = big.transform((w, h), Image.Transform.QUAD, (lean[0] * w, lean[1] * h, 0, h * (1 - lean[2]), w * (1 - lean[3]), h, w, 0),
+                        resample=Image.Resampling.BICUBIC, fillcolor=table)
+    big = big.rotate(rng.uniform(-10, 10), expand=True, resample=Image.Resampling.BICUBIC, fillcolor=table)
+    if rng.random() < 0.3:
+        shade = rng.uniform(0.35, 0.6)
+        big = big.point(lambda v: int(v * shade))
+    return big.rotate(rng.choice([0, 0, 0, 90, 180, 270]), expand=True)
 
 
 def bill(seed: int, test: bool) -> Drawn:

@@ -11,8 +11,8 @@ import httpx
 
 
 class LocalModel:
-    def __init__(self, url: str, name: str = "qwen2.5:3b", timeout: float = 120):
-        self.name = name
+    def __init__(self, url: str, name: str = "qwen2.5:3b", embedder: str = "bge-m3", timeout: float = 120):
+        self.name, self.embedder = name, embedder
         self.http = httpx.Client(base_url=url, timeout=timeout)
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
@@ -23,6 +23,13 @@ class LocalModel:
         r = self.http.post("/api/chat", json=body)
         r.raise_for_status()
         return r.json()["message"]
+
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Meaning vectors of length 1, from a separate multilingual model."""
+        r = self.http.post("/api/embed", json={"model": self.embedder, "input": texts})
+        r.raise_for_status()
+        return r.json()["embeddings"]
 
 
 def from_environment() -> LocalModel | None:

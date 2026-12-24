@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v7.0.0/ https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net/npm/; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BillMil: check a bill before you pay it</title>
 <meta name="description" content="BillMil catches wrong and repeat bills before you pay. Try it with four sample bills in Bangla or English.">
@@ -14,6 +15,7 @@
 <header><div class="bar">
 <strong class="logo">BillMil</strong>
 <nav id="nav" aria-label="Main"></nav>
+<span id="me"></span>
 <button type="button" id="lang"></button>
 </div></header>
 <main id="main" tabindex="-1"><p>Loading…</p></main>
@@ -24,5 +26,6 @@
 <script src="ask.js"></script>
 <script src="own.js"></script>
 <script src="app.js"></script>
+<script src="office.js"></script>
 </body>
 </html>

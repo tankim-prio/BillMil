@@ -3,7 +3,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+
+CENT = Decimal("0.01")
+
+
+def money(v: Decimal) -> Decimal:
+    return v.quantize(CENT, ROUND_HALF_UP)
+
+
+def count(v) -> str:
+    """100.000 is written as 100, and 12.500 as 12.5."""
+    return f"{Decimal(v).normalize():f}"
 
 
 @dataclass(frozen=True)
@@ -11,12 +22,12 @@ class Line:
     """One item on an order, a goods receipt or a bill."""
 
     item: str
-    quantity: int
+    quantity: Decimal | int  # up to three decimals, for goods sold by weight or length
     price: Decimal = Decimal("0")
 
     @property
     def amount(self) -> Decimal:
-        return self.quantity * self.price
+        return money(Decimal(self.quantity) * self.price)
 
 
 @dataclass(frozen=True)
@@ -45,12 +56,16 @@ class Bill:
     lines: tuple[Line, ...]
     # item -> the numbers it could be, when the photo is hard to read
     unclear: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    tax: Decimal = Decimal("0")
+    discount: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True)
 class Policy:
     price_tolerance: Decimal = Decimal("0")  # allowed extra per unit
     duplicate_days: int = 7  # same amount within this many days is suspicious
+    most_tax: Decimal = Decimal("0.15")  # VAT above this share of the goods needs a look
+    second_approval_above: Decimal = Decimal("50000")  # larger bills need two people
 
 
 @dataclass(frozen=True)

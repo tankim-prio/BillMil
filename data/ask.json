@@ -1,11 +1,30 @@
 {
- "stop": ["the","a","an","is","are","do","does","we","i","to","of","for","in","on","what","who","when","how","if","my","our","can","and","it","be","with","about","you","me","tell","give","show","please","should","some","what's","বলো","বলুন","দাও","দেখাও","আমাকে","একটা","কি","কী","কে","কখন","কত","আমরা","আমি","হবে","হয়","হলে","করতে","করা","যায়","এর","ও","না","কোন","কীভাবে","টা","আছে","দিতে","দেওয়া"],
+ "stop": ["the", "a", "an", "is", "are", "do", "does", "we", "i", "to", "of", "for", "in", "on", "what", "who", "when", "how", "if", "my", "our", "can", "and", "it", "be", "with", "about", "you", "me", "tell", "give", "show", "please", "should", "some", "what's", "বলো", "বলুন", "দাও", "দেখাও", "আমাকে", "একটা", "কি", "কী", "কে", "কখন", "কত", "আমরা", "আমি", "হবে", "হয়", "হলে", "করতে", "করা", "যায়", "এর", "ও", "না", "কোন", "কীভাবে", "টা", "আছে", "দিতে", "দেওয়া", "need", "needs", "now", "what", "will", "would", "after", "before", "until", "got", "get", "has", "have", "long", "did", "এলে", "কত", "দিয়েছে", "লাগে", "এসেছে", "হচ্ছে", "যাবে"],
+ "same": {
+  "damaged goods": ["broken", "faulty", "defective", "spoiled", "torn"],
+  "returned": ["send back", "give back", "return"],
+  "missing goods": ["half the goods", "only half", "part of the goods", "short delivery"],
+  "approved": ["sign", "signs", "signed", "signature", "authorise", "authorize", "approve", "approves"],
+  "larger bills": ["lakh", "big bill", "large bill"],
+  "supplier": ["vendor", "vendors", "seller"],
+  "bank account": ["account number", "bank details"],
+  "days after bill date": ["how long until"],
+  "late": ["delayed", "delay"],
+  "higher price": ["price went up", "raise the price", "overpriced"],
+  "নষ্ট মাল": ["ভাঙা জিনিস", "ভাঙা", "ছেঁড়া", "ত্রুটি"],
+  "অনুমোদন": ["সাইন", "সই", "স্বাক্ষর"],
+  "সাপ্লায়ার": ["ভেন্ডর"],
+  "মাল কম এলে": ["অর্ধেক মাল", "অর্ধেক", "কিছু মাল"],
+  "ব্যাংক অ্যাকাউন্ট": ["একাউন্ট নম্বর", "অ্যাকাউন্ট নম্বর", "একাউন্ট"],
+  "ট্রেড লাইসেন্স": ["কাগজ", "ডকুমেন্ট"],
+  "বিলের তারিখের ৩০ দিন পরে": ["কত দিন পর"],
+  "এর বেশি হলে": ["বড় বিল"]},
  "intents": [
-  {"id": "due", "groups": [["due", "deadline", "this week", "next week", "শেষ তারিখ", "এই সপ্তাহ", "সপ্তাহে"], ["bill", "pay", "due", "বিল", "টাকা", "তারিখ"]]},
-  {"id": "risk", "groups": [["risk", "biggest problem", "worst", "most extra", "ঝুঁকি", "সবচেয়ে বেশি সমস্যা"]]},
-  {"id": "stuck", "groups": [["stuck", "blocked", "on hold", "problem", "wrong", "not ready", "waiting", "আটক", "আটকে", "সমস্যা", "ভুল", "অপেক্ষা"], ["bill", "invoice", "which", "what", "বিল", "কোন"]]},
-  {"id": "paid", "groups": [["already paid", "did we pay", "have we paid", "paid before", "paid bills", "আগে দিয়েছি", "আগে দেওয়া", "দিয়েছি", "টাকা দেওয়া হয়েছে"]]},
-  {"id": "pay", "groups": [["can i pay", "can we pay", "safe to pay", "ready to pay", "pay now", "pay today", "এখন কত", "দেওয়া যায়", "দেওয়া যাবে", "দিতে পারি", "এখন দিতে"], ["how much", "which", "what", "bill", "কত", "কোন", "বিল"]]},
+  {"id": "paid", "groups": [["already paid", "did we pay", "have we paid", "last pay", "last paid", "paid before", "paid bills", "past payment", "আগে দিয়েছি", "আগে দেওয়া", "দিয়েছি", "দিলাম", "টাকা দেওয়া হয়েছে"]], "examples": ["Which bills did we pay before?", "When did we last pay this supplier?", "আগে কোন বিলের টাকা দিয়েছি?"]},
+  {"id": "due", "groups": [["due", "deadline", "this week", "next week", "this month", "coming up", "শেষ তারিখ", "এই সপ্তাহ", "সপ্তাহে", "এই মাসে", "আজ কোন", "দিতে হবে"], ["bill", "pay", "due", "money", "invoice", "বিল", "টাকা", "তারিখ"]], "examples": ["Which bills are due soon?", "How much cash do we need next week?", "এই সপ্তাহে কোন বিলের টাকা দিতে হবে?"]},
+  {"id": "risk", "groups": [["risk", "biggest problem", "worst", "most extra", "overcharg", "ঝুঁকি", "সবচেয়ে বেশি"]], "examples": ["Which bill could cost us the most?", "Which supplier overcharged us?", "কোন বিলে সবচেয়ে বেশি বাড়তি টাকা ধরা হয়েছে?"]},
+  {"id": "stuck", "groups": [["stuck", "blocked", "on hold", "problem", "wrong", "not ready", "waiting", "unpaid", "duplicate", "twice", "stopped", "mistake", "আটক", "সমস্যা", "ভুল", "অপেক্ষা", "দুইবার", "দুবার", "বাকি", "গোলমাল"], ["bill", "invoice", "payment", "বিল", "টাকা"]], "examples": ["Which bills have a problem?", "Which invoices should not be paid yet?", "কোন বিলগুলো আটকে আছে?"]},
+  {"id": "pay", "groups": [["can i pay", "can we pay", "can be paid", "safe to pay", "ready to pay", "ready for payment", "pay now", "pay today", "এখন কত", "দেওয়া যায়", "দেওয়া যাবে", "দিতে পারি", "এখন দিতে"], ["how much", "which", "what", "bill", "total", "কত", "কোন", "বিল"]], "examples": ["Which bills can I pay now?", "How much money is safe to pay today?", "এখন কোন বিলের টাকা দেওয়া যায়?"]},
   {"id": "supplier", "groups": [["{supplier}"]]}
  ]
 }

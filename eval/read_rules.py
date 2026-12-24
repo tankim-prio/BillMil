@@ -48,7 +48,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["train"]:
         print(json.dumps(score(rows("train")), indent=1))
     else:
-        result = score(rows("test"))
+        result = {name: score(rows(name)) for name in ("test", "hard")}
         out = ROOT / "eval" / "results" / "reading_rules.json"
         out.parent.mkdir(exist_ok=True)
         out.write_text(json.dumps(result, indent=1) + "\n")

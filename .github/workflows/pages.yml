@@ -29,7 +29,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-ben
       - run: pip install -r requirements-dev.txt
       - run: pip install torch transformers safetensors --extra-index-url https://download.pytorch.org/whl/cpu
-      - run: pytest -q
+      - run: pytest -q  # the page is tested in the Chrome that the runner already has
       - run: pytest -q tests/test_api.py
         env:
           TEST_DATABASE_URL: postgresql://t:t@localhost:5432/t
@@ -43,12 +43,15 @@ jobs:
         run: |
           curl -sf --retry 30 --retry-all-errors --retry-delay 2 localhost:8000/health | tee /dev/stderr | grep -q postgresql
           curl -sf localhost:8000/ | grep -q BillMil
-          KEY=$(curl -sf localhost:8000/bills | jq '.[] | select(.id=="PT-1042").key')
-          curl -sf -X POST localhost:8000/bills/$KEY/investigate | jq -e '.message | contains("120")'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/bills)" = 401
+          PASS=$(openssl rand -hex 12)
+          curl -sf -c jar -H content-type:application/json localhost:8000/setup -d "{\"name\":\"Test\",\"username\":\"test\",\"password\":\"$PASS\"}"
+          KEY=$(curl -sf -b jar localhost:8000/bills | jq '.[] | select(.id=="PT-1042").key')
+          curl -sf -b jar -X POST localhost:8000/bills/$KEY/investigate | jq -e '.message | contains("120")'
           docker compose restart app
           curl -sf --retry 30 --retry-all-errors --retry-delay 2 localhost:8000/health
-          curl -sf -X POST localhost:8000/bills/$KEY/decision -H 'content-type: application/json' -d '{"action":"back"}' | jq -e '.decision == "back"'
-          curl -sf -F file=@demo/samples/bill-en.jpg localhost:8000/bills/read | tee /dev/stderr | jq -e ".total == 1100000"
+          curl -sf -b jar -X POST localhost:8000/bills/$KEY/decision -H content-type:application/json -d '{"action":"back"}' | jq -e '.decision == "back"'
+          curl -sf -b jar -F file=@demo/samples/bill-en.jpg localhost:8000/bills/read | tee /dev/stderr | jq -e ".total == 1100000"
       - if: failure()
         run: docker compose logs
   deploy:

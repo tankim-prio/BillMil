@@ -9,6 +9,14 @@ const Ask = (() => {
     const words = clean(s).replace(/[^\p{L}\p{M}\p{N}]/gu, ' ').split(/\s+/).filter((w) => w && !stop.includes(w));
     return words.concat(words.filter((w) => [...w].length >= 4).map((w) => '^' + start(w)));
   }
+  const language = (s) => (/[\u0980-\u09f1]/.test(s) ? 'bn' : 'en');
+  function usualWords(question, same) {
+    let q = ` ${clean(question)} `;
+    for (const [word, others] of Object.entries(same)) for (const o of others) {
+      q = q.replace(new RegExp(`(?<=[^\\p{L}\\p{M}\\p{N}_])${o}${language(o) === 'bn' ? '' : '(?=[^\\p{L}\\p{M}\\p{N}_])'}`, 'gu'), word);
+    }
+    return q.trim();
+  }
   function search(question, policy, stop) {
     const docs = policy.map((p) => { const d = new Map(); [...tokens(p.title, stop), ...tokens(p.title, stop), ...tokens(p.text, stop)].forEach((w) => d.set(w, (d.get(w) || 0) + 1)); return d; });
     const size = docs.map((d) => [...d.values()].reduce((a, b) => a + b, 0)), average = size.reduce((a, b) => a + b, 0) / docs.length;
@@ -39,15 +47,15 @@ const Ask = (() => {
     return best;
   }
   function understand(question, data) {
-    const q = clean(question), supplier = findSupplier(question, data.names.suppliers), { intents, stop } = data.ask;
+    const q = clean(question), supplier = findSupplier(question, data.names.suppliers), { intents, stop, same } = data.ask;
     const hit = intents.find((i) => i.groups.every((g) => g.some((w) => (w === '{supplier}' ? supplier : q.includes(w)))));
     if (hit) return { kind: hit.id, supplier };
-    const lang = /[\u0980-\u09f1]/.test(question) ? 'bn' : 'en', found = search(question, data.policy.filter((p) => p.lang === lang), stop);
-    if (found[0][0] >= LEAST && covered(question, found[0][1], stop) >= FEW) {
+    const words = usualWords(question, same), found = search(words, data.policy.filter((p) => p.lang === language(question)), stop);
+    if (found[0][0] >= LEAST && covered(words, found[0][1], stop) >= FEW) {
       return { kind: 'policy', supplier: null, rules: found.slice(0, 2).filter(([s]) => s >= found[0][0] * 0.7).map(([, p]) => p.number) };
     }
     return { kind: 'unknown', supplier: null };
   }
-  return { understand };
+  return { understand, language };
 })();
 if (typeof module !== 'undefined') module.exports = Ask;

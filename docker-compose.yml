@@ -1,9 +1,9 @@
 # docker compose up                      the app at http://localhost:8000
-# docker compose --profile model up      the same, with Qwen 2.5 writing the messages (about 2 GB to download)
+# docker compose --profile model up      the same, with Qwen 2.5 and search by meaning (about 3 GB to download)
 services:
   app:
     build: .
-    ports: ["127.0.0.1:8000:8000"]  # only this computer can open it, because there is no sign-in
+    ports: ["127.0.0.1:8000:8000"]  # only this computer can open it, because the connection is not encrypted
     environment:
       DATABASE_URL: postgresql://billmil:billmil@db/billmil
       MODEL_URL: http://model:11434  # when the model is not running, templates are used
@@ -18,7 +18,7 @@ services:
     image: ollama/ollama
     profiles: [model]
     volumes: ["models:/root/.ollama"]
-    entrypoint: [sh, -c, "ollama serve & sleep 3 && ollama pull qwen2.5:3b && wait"]
+    entrypoint: [sh, -c, "ollama serve & sleep 3 && ollama pull qwen2.5:3b && ollama pull bge-m3 && wait"]
 volumes:
   data:
   models:

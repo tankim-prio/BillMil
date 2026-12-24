@@ -1,12 +1,16 @@
 """Runs OCR on the made-up bills and saves the words with labels.
 
-python training/read_words.py   (needs Tesseract with Bangla; about 10 minutes)
+python training/read_words.py   (needs Tesseract with Bangla; about 15 minutes)
+
+It writes 400 training bills, 150 test bills and 100 test bills that are badly
+photographed: tilted, seen from an angle, dark, on their side or upside down.
 """
 from __future__ import annotations
 
 import gzip
 import json
 import os
+import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -16,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from billmil.reading.words import from_image  # noqa: E402
-from training.make_bills import bill  # noqa: E402
+from training.make_bills import badly_photographed, bill  # noqa: E402
 
 
 def label_of(w, gold) -> str:
@@ -35,10 +39,18 @@ def one(job):
     return {"size": d.image.size, "words": words, "truth": d.truth}
 
 
+def hard(seed: int):
+    d = bill(1000 + seed, True)
+    words = [[w.text, round(w.x0), round(w.y0), round(w.x1), round(w.y1), round(w.confidence), "O"]
+             for w in from_image(badly_photographed(d, random.Random(seed)))]
+    return {"size": d.image.size, "words": words, "truth": d.truth}
+
+
 if __name__ == "__main__":
     with ProcessPoolExecutor() as pool:
-        for name, count in (("train", 400), ("test", 150)):
-            rows = list(pool.map(one, [(s, name == "test") for s in range(count)], chunksize=5))
+        for name, count in (("train", 400), ("test", 150), ("hard", 100)):
+            jobs = range(count) if name == "hard" else [(s, name == "test") for s in range(count)]
+            rows = list(pool.map(hard if name == "hard" else one, jobs, chunksize=5))
             out = ROOT / "training" / "data" / f"made_up_{name}.jsonl.gz"
             out.parent.mkdir(exist_ok=True)
             with gzip.GzipFile(out, "wb", mtime=0) as f:

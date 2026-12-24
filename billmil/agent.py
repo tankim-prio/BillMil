@@ -3,10 +3,10 @@
   look -> use_tool -> look ... -> write -> check_words -> ask_person -> record
 
 * look: chooses the next tool. The local model chooses if there is one, fixed steps if not.
-* check_words: every number in the message must come from the bill or from a tool.
-  If one does not, the message is thrown away and written from a template.
-  The model writes only English. In the first test its Bangla kept the numbers but
-  changed their meaning (docs/agent-first-run.json), so Bangla always uses templates.
+* write: ordinary code writes the facts. The model may only add a friendly first and last
+  line in English. In the first tests it kept the numbers but changed what they meant
+  (docs/agent-first-run.json), so facts never pass through the model.
+* check_words: a line that holds a number, a promise, a threat or a "no" is thrown away.
 * ask_person: the graph stops here and is saved. It goes on only when a person decides.
 """
 from __future__ import annotations
@@ -24,13 +24,14 @@ from . import db
 from .tools import RULE_WORDS, SCHEMA, TOOLS
 
 MOST_STEPS = 5
-DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 # which tools explain which problem, when no model is there to choose
 STEPS = {
-    "duplicate": ["find_similar_bills", "supplier_history"], "possible_duplicate": ["find_similar_bills", "supplier_history"],
+    "duplicate": ["find_similar_bills", "supplier_history"], "repeat": ["find_similar_bills", "supplier_history"],
+    "possible_duplicate": ["find_similar_bills", "supplier_history"],
     "over_quantity": ["find_order", "get_receipts", "search_policy"], "over_price": ["find_order", "search_policy"],
     "not_received": ["find_order", "get_receipts", "search_policy"], "no_order": ["find_order", "search_policy"],
     "not_on_order": ["find_order", "search_policy"], "total_mismatch": ["find_order", "search_policy"],
+    "high_tax": ["search_policy"], "future_date": ["search_policy"],
 }
 
 
@@ -44,6 +45,7 @@ class State(TypedDict, total=False):
     chosen_by: str
     message: str
     written_by: str
+    lines: dict  # what the model added: {opening, closing}
     why_template: str
     decision: dict
 
@@ -65,6 +67,14 @@ def template(bill: dict, lang: str) -> str:
                        f"{item}: the bill says {taka(f['actual'])} each, the order says {taka(f['expected'])}.")
         elif f["code"] == "duplicate":
             out.append(f"এই বিলের টাকা আমরা দিয়েছি {bill['paid_on']} তারিখে।" if bn else f"We already paid this bill on {bill['paid_on']}.")
+        elif f["code"] == "repeat":
+            out.append(f"এই নম্বরের একটা বিল আমরা আগেই পেয়েছি ({f['expected']})।" if bn else
+                       f"We already have a bill with this number, dated {f['expected']}.")
+        elif f["code"] == "future_date":
+            out.append(f"বিলের তারিখ {f['actual']}, যা এখনো আসেনি।" if bn else f"The bill is dated {f['actual']}, which is in the future.")
+        elif f["code"] == "high_tax":
+            out.append(f"ভ্যাট ধরা হয়েছে {taka(f['actual'])}, সর্বোচ্চ হতে পারে {taka(f['expected'])}।" if bn else
+                       f"The VAT is {taka(f['actual'])}. We expect at most {taka(f['expected'])}.")
         elif f["code"] == "possible_duplicate":
             out.append(f"এটা {f['expected']} বিলের মতো দেখাচ্ছে।" if bn else f"It looks the same as bill {f['expected']}.")
         elif f["code"] == "not_on_order":
@@ -74,10 +84,13 @@ def template(bill: dict, lang: str) -> str:
         elif f["code"] == "not_received":
             out.append("মাল এখনো আসেনি।" if bn else "The goods have not arrived yet.")
         elif f["code"] == "total_mismatch":
-            out.append("পণ্যের দাম যোগ করলে মোটের সাথে মেলে না।" if bn else "The items do not add up to the total.")
+            out.append(f"হিসাবে মোট হয় {taka(f['expected'])}, বিলে লেখা {taka(f['actual'])}।" if bn else
+                       f"The bill adds up to {taka(f['expected'])}, but the total says {taka(f['actual'])}.")
     codes = {f["code"] for f in bill["result"]["findings"]}
-    if "duplicate" in codes:
+    if codes & {"duplicate", "repeat"}:
         end = "তাই এই কপিটা বাতিল করছি।" if bn else "We are closing this copy."
+    elif codes == {"possible_duplicate"}:
+        end = "এটা কি নতুন বিল? দয়া করে জানান।" if bn else "Is this a new bill? Please let us know."
     elif codes == {"not_received"}:
         end = "কবে পাঠাবেন জানালে ভালো হয়।" if bn else "Please tell us when they will come."
     else:
@@ -86,53 +99,20 @@ def template(bill: dict, lang: str) -> str:
     return " ".join([start, *out, end])
 
 
-def numbers(text: str) -> set[str]:
-    """All numbers in a text. The 4 in "A4 paper" is part of a name, so it does not count."""
-    found = re.findall(r"(?<![^\W\d_])(?<!\d)\d[\d,]*(?:\.\d+)?", text.translate(DIGITS))
-    return {re.sub(r"\.0+$", "", n.replace(",", "").rstrip(".")).lstrip("0") or "0" for n in found}
+RISKY = re.compile(r"\b(no|not|never|none|ignore|fine|ok|okay|approv\w*|accept\w*|pay\w*|paid|refund\w*|discount\w*|promise\w*|guarantee\w*|"
+                   r"legal|court|police|lawyer|penalt\w*|fee|fees|fault|fraud\w*|cheat\w*|mistake\w*|blame|dear|regards|sincerely)\b|n['’]t\b", re.I)
 
 
-def known_numbers(state: State) -> tuple[set[str], set[str]]:
-    """Every number on the bill or found by a tool: (all of them, only the money)."""
-    out: set[str] = set()
-    cash: set[str] = set()
-
-    def walk(x: Any, name: str = ""):
-        if isinstance(x, dict):
-            for k, v in x.items():
-                walk(v, k)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v, name)
-        elif isinstance(x, int) and name in ("price", "total", "at_risk", "extra", "lines_total", "expected", "actual"):
-            cash.update(numbers(taka(x)))
-        elif x is not None and not isinstance(x, bool):
-            out.update(numbers(str(x)))
-
-    bill = {k: v for k, v in state["bill"].items() if k not in ("answers", "names")}
-    walk([bill, [s["result"] for s in state.get("seen", [])]])
-    return out | cash, cash
-
-
-def wrong_words(state: State, message: str) -> str:
-    """Why this message cannot be used, or an empty string."""
-    known, cash = known_numbers(state)
-    extra = numbers(message) - known
-    if extra:
-        return f"numbers that are not in the records: {', '.join(sorted(extra))}"
-    if state["bill"]["id"].lower() not in message.lower():
-        return "the bill number is missing"
-    if (state["lang"] == "bn") != bool(re.search("[\u0980-\u09f1]", message)):
-        return "wrong language"
-    said_as_money = numbers(" ".join(re.findall(r"(?:৳|tk\.?|taka|bdt)\s*[\d,.]+|[\d,.]+\s*(?:৳|tk\b|taka|bdt)", message, re.I)))
-    if said_as_money - cash:
-        return f"a count was written as money: {', '.join(sorted(said_as_money - cash))}"
-    if re.search(r"\byou(?:'ve|’ve| have)?(?: already)? paid\b", message, re.I):
-        return "it says the supplier paid"
-    if not 20 <= len(message) <= 700:
-        return "too short or too long"
-    if re.search(r"\[[^\]]+\]|\b(?:will|have) (?:pay|paid|approve)", message, re.I) and state["bill"]["paid_on"] is None:
-        return "it makes a promise or has a blank to fill in"
+def wrong_line(line: str) -> str:
+    """Why a line from the model cannot be used, or an empty string."""
+    if re.search(r"\d", line):
+        return "it holds a number"
+    if hit := RISKY.search(line):
+        return f"it says “{hit.group(0)}”"
+    if re.search(r"[^\x20-\x7e’–]", line) or re.search(r"[\[\]{}<>*#]", line):
+        return "it is not plain English"
+    if not 8 <= len(line) <= 160:
+        return "it is too short or too long"
     return ""
 
 
@@ -172,23 +152,29 @@ def build(engine, model=None, saver=None):
     def write(state: State) -> dict:
         if not state["bill"]["result"]["findings"]:
             return {"message": "", "written_by": "none"}
-        if model and state["lang"] == "en":
-            try:
-                reply = model.chat([
-                    {"role": "system", "content": "Rewrite this message to a supplier in friendly, simple English. "
-                     "Keep every number and the bill number exactly. Add no new facts, promises, names or greetings with blanks. "
-                     "'We' is the buyer and 'you' is the supplier. At most 4 sentences. Reply with the message only."},
-                    {"role": "user", "content": template(state["bill"], state["lang"])}])
-                return {"message": reply.get("content", "").strip(), "written_by": "model"}
-            except Exception:  # noqa: BLE001
-                pass
-        return {"message": template(state["bill"], state["lang"]), "written_by": "template"}
+        facts = {"message": template(state["bill"], state["lang"]), "written_by": "template"}
+        if not model or state["lang"] != "en":
+            return facts
+        try:
+            reply = model.chat([
+                {"role": "system", "content": "A buyer writes to a supplier about a bill that needs a correction. The facts are already "
+                 "written. Write only two short, polite sentences around them: a friendly first line and a friendly last line. "
+                 "Do not mention numbers, money, payment or what is wrong. No greeting with a name and no signature. "
+                 'Reply with JSON only: {"opening": "...", "closing": "..."}'},
+                {"role": "user", "content": "Write the two lines."}])
+            found = json.loads(re.search(r"\{.*\}", reply.get("content", ""), re.S).group(0))
+            return {**facts, "lines": {k: str(found.get(k, "")).strip() for k in ("opening", "closing")}}
+        except Exception:  # noqa: BLE001  no model, or an answer that is not JSON
+            return {**facts, "why_template": "the model gave no usable lines"}
 
     def check_words(state: State) -> dict:
-        problem = wrong_words(state, state["message"]) if state["written_by"] == "model" else ""
-        if problem:
-            return {"message": template(state["bill"], state["lang"]), "written_by": "template", "why_template": problem}
-        return {}
+        lines = state.get("lines") or {}
+        bad = {k: why for k, v in lines.items() if (why := wrong_line(v))}
+        good = {k: v for k, v in lines.items() if k not in bad}
+        out = {"why_template": "; ".join(f"{k}: {why}" for k, why in bad.items())} if bad else {}
+        if good:
+            out |= {"message": " ".join(filter(None, (good.get("opening"), state["message"], good.get("closing")))), "written_by": "model"}
+        return out
 
     def ask_person(state: State) -> dict:
         return {"decision": interrupt({"message": state["message"]})}
@@ -196,7 +182,8 @@ def build(engine, model=None, saver=None):
     def record(state: State) -> dict:
         d = state["decision"]
         with Session(engine) as s, s.begin():
-            s.add(db.DecisionRow(bill_key=state["key"], action=d["action"], by=d["by"], note=d.get("note", "")))
+            s.add(db.DecisionRow(bill_key=state["key"], action=d["action"], by=d["by"], note=d.get("note", ""),
+                                 user_id=d["user_id"], role=d["role"]))
         return {}
 
     g = StateGraph(State)

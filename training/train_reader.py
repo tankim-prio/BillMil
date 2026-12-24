@@ -126,12 +126,12 @@ def train(model, data, check, epochs: int, lr: float, batch: int, log=print) -> 
     return history
 
 
-def score_bills(read) -> dict:
-    """Field scores on the made-up test bills, for any function that turns words into a ReadBill."""
+def score_bills(read, name: str) -> dict:
+    """Field scores on made-up bills, for any function that turns words into a ReadBill."""
     out = {}
     for lang in ("all", "en", "bn"):
         s, missed = Score(), 0
-        for r in rows("test"):
+        for r in rows(name):
             if lang in ("all", r["truth"]["lang"]):
                 bill, before = read([Word(*w[:6]) for w in r["words"]]), s.perfect
                 s.add(facts(bill), true_facts(r["truth"]))
@@ -159,7 +159,7 @@ def main():
     print(len(data), "training pages,", len(check), "to pick the best epoch,", len(cord_test), "CORD test pages", flush=True)
 
     result = {"base": BASE, "training_pages": {"made_up": len(ours) - 40, "cord": len(receipts)},
-              "made_up_test": {"rules": score_bills(parse)}, "cord_test_word_f1": {}, "history": {}, "trained_numbers": {}}
+              "test": {"rules": score_bills(parse, "test")}, "hard": {"rules": score_bills(parse, "hard")}, "cord_test_word_f1": {}, "history": {}, "trained_numbers": {}}
     for name, rank in (("no_lora", 0), ("lora", a.rank)):
         torch.manual_seed(7)
         model = Extractor(AutoModel.from_pretrained(BASE), rank)
@@ -168,8 +168,9 @@ def main():
         result["history"][name] = train(model, data, check, a.epochs, 1e-3, a.batch)
         model.eval()
         result["cord_test_word_f1"][name] = round(word_f1(model, cord_test), 4)
-        result["made_up_test"][name] = score_bills(lambda w, m=model: to_bill(w, *predict(m, tokenizer, w)))
-        print(name, result["cord_test_word_f1"][name], json.dumps(result["made_up_test"][name]["all"]), flush=True)
+        for part in ("test", "hard"):
+            result[part][name] = score_bills(lambda w, m=model: to_bill(w, *predict(m, tokenizer, w)), part)
+            print(name, part, json.dumps(result[part][name]["all"]), flush=True)
     result["all_numbers"] = sum(p.numel() for p in model.parameters())
     folder = ROOT / "models" / "reader"
     folder.mkdir(parents=True, exist_ok=True)

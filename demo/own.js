@@ -23,15 +23,64 @@ const Own = (() => {
     }
     return worker;
   }
-  /* image: anything that a canvas can draw */
-  async function readImage(image, width, height, top = 0) {
-    const scale = Math.min(Math.max(1, 1400 / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
-    const c = document.createElement('canvas');
-    c.width = Math.round(width * scale); c.height = Math.round(height * scale);
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  /* A copy turned by some degrees, against the clock, on a sheet that is large enough */
+  function turn(image, w, h, degrees, fill) {
+    const r = degrees * Math.PI / 180, c = canvas(Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r)), Math.abs(h * Math.cos(r)) + Math.abs(w * Math.sin(r))), g = c.getContext('2d');
+    g.fillStyle = fill; g.fillRect(0, 0, c.width, c.height);
+    g.translate(c.width / 2, c.height / 2); g.rotate(-r); g.drawImage(image, -w / 2, -h / 2, w, h);
+    return c;
+  }
+  /* The angle that makes the lines of text level, as in billmil/reading/words.py */
+  function straighten(image, w, h) {
+    const k = Math.min(1, 500 / Math.max(w, h)), small = canvas(w * k, h * k), g = small.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high'; g.drawImage(image, 0, 0, small.width, small.height);
+    const tiny = canvas(small.width / 16, small.height / 16), paper = canvas(small.width, small.height), pg = paper.getContext('2d', { willReadFrequently: true });
+    const tg = tiny.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(small, 0, 0, tiny.width, tiny.height);
+    pg.drawImage(tiny, 0, 0, paper.width, paper.height);
+    const a = g.getImageData(0, 0, small.width, small.height), b = pg.getImageData(0, 0, paper.width, paper.height).data;
+    const grey = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    let light = 0;
+    for (let i = 0; i < a.data.length; i += 4) {
+      const v = grey(b, i) - grey(a.data, i) > 14 ? 255 : 0;
+      light += grey(b, i); a.data[i] = v; a.data[i + 1] = v; a.data[i + 2] = v; a.data[i + 3] = 255;
+    }
+    g.putImageData(a, 0, 0);
+    const level = (angle, ink) => {
+      const t = turn(ink, ink.width, ink.height, angle, '#000'), x = Math.round((t.width - ink.width * 0.8) / 2), y = Math.round((t.height - ink.height * 0.8) / 2);
+      const [cw, ch] = [Math.floor(ink.width * 0.8), Math.floor(ink.height * 0.8)], d = t.getContext('2d').getImageData(x, y, cw, ch).data;
+      let sum = 0, last = null;
+      for (let r = 0; r < ch; r += 1) { let n = 0; for (let q = 0; q < cw; q += 1) n += d[(r * cw + q) * 4]; n /= cw; if (last !== null) sum += (n - last) ** 2; last = n; }
+      return sum;
+    };
+    const most = (xs, ink) => xs.map((x) => [level(x, ink), x]).reduce((p, q) => (q[0] > p[0] ? q : p));
+    const best = (ink) => { const [, rough] = most(Array.from({ length: 25 }, (_, i) => i - 12), ink); return most([-3, -2, -1, 0, 1, 2, 3].map((d) => rough + d / 4), ink); };
+    const [up, angle] = best(small), [side, turned] = best(turn(small, small.width, small.height, 90, '#000')), onSide = side > up * 1.3;
+    return { angle: onSide ? turned : angle, onSide, fill: `rgb(${Array(3).fill(Math.round(light / (a.data.length / 4))).join()})` };
+  }
+  const sense = (words) => words.filter((w) => w.text.length >= 3 && w.confidence >= 60).reduce((n, w) => n + w.confidence, 0);
+  async function ocr(image, width, height, wide) {
+    const scale = Math.min(Math.max(1, wide / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
+    const c = canvas(width * scale, height * scale);
     c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
     const { data } = await (await engine()).recognize(c, {}, { blocks: true, text: false });
     return (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim())
-      .map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale + top, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale + top, confidence: w.confidence }));
+      .map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale, confidence: w.confidence }));
+  }
+  /* image: anything that a canvas can draw. Also works when the photo is tilted, on its side or upside down. */
+  async function readImage(image, width, height, top = 0) {
+    const { angle, onSide, fill } = straighten(image, width, height), tilted = Math.abs(angle) >= 0.5, wide = tilted ? 1700 : 1400;
+    let page = image, [w, h] = [width, height];
+    const by = (degrees) => { page = turn(page, w, h, degrees, fill); [w, h] = [page.width, page.height]; };
+    if (onSide) by(90);
+    if (tilted) by(angle);
+    let words = await ocr(page, w, h, wide);
+    if (onSide || sense(words) < 600) {
+      by(180);
+      const again = await ocr(page, w, h, wide);
+      if (sense(again) > sense(words)) words = again;
+    }
+    return words.map((x) => ({ ...x, y0: x.y0 + top, y1: x.y1 + top }));
   }
   async function readPdf(file) {
     const pdfjs = await import(`${PDF}pdf.min.mjs`);
@@ -79,7 +128,7 @@ const Own = (() => {
   /* form: what the person sees and can correct. Money is typed in taka. */
   const taka = (paisa) => (paisa === null ? '' : String(paisa / 100));
   const paisa = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return String(s).trim() && Number.isFinite(n) ? Math.round(n * 100) : null; };
-  const count = (s) => { const n = Number(String(s).replace(/,/g, '')); return Number.isInteger(n) && n >= 0 && String(s).trim() ? n : null; };
+  const count = (s) => { const n = Number(String(s).replace(/,/g, '')); return String(s).trim() && Number.isFinite(n) && n >= 0 && Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6 ? n : null; };
   function toForm(bill, data, lang) {
     const known = Rules.closest(bill.supplier, data.names.suppliers), doubt = [...bill.doubt];
     if (known && Rules.likeness(bill.supplier, data.names.suppliers[known][lang]) < 0.9) doubt.push('supplier');
@@ -90,7 +139,7 @@ const Own = (() => {
       if (order || bill.order_no) doubt.push('order');
     }
     return {
-      supplier: known ? data.names.suppliers[known][lang] : bill.supplier, number: bill.bill_no, date: bill.date, total: taka(bill.total), order: order || 'own', doubt,
+      supplier: known ? data.names.suppliers[known][lang] : bill.supplier, number: bill.bill_no, date: bill.date, total: taka(bill.total), tax: bill.tax ? taka(bill.tax) : '', discount: bill.discount ? taka(bill.discount) : '', order: order || 'own', doubt,
       lines: bill.lines.map((x) => ({ item: x.item, quantity: String(x.quantity), price: taka(x.price), received: '', agreed: '', doubt: x.doubt })),
     };
   }
@@ -119,14 +168,14 @@ const Own = (() => {
     return out;
   }
   function toBill(form, data) {
-    const m = match(form, data);
-    const bill = { id: form.number.trim(), supplier: m.supplier, order_id: m.order && m.order.id, date: form.date, total: paisa(form.total), lines: form.lines.map((x, i) => ({ item: m.items[i], quantity: count(x.quantity), price: paisa(x.price) })) };
-    const result = Rules.check(bill, m.order ? [m.order] : [], m.receipts, data.paid);
-    result.lines_total = bill.lines.reduce((n, x) => n + x.quantity * x.price, 0);
+    const m = match(form, data), typed = form.order === 'own';
     const came = (item) => m.receipts.flatMap((r) => r.lines).filter((x) => x.item === item).reduce((n, x) => n + x.quantity, 0);
     const ordered = (item) => ((m.order && m.order.lines.find((x) => x.item === item)) || { quantity: 0 }).quantity;
-    const paid = data.paid.find((p) => p.supplier === bill.supplier && Rules.normalNumber(p.id) === Rules.normalNumber(bill.id));
-    return { ...bill, key: `own-${bill.id.replace(/[^\p{L}\p{N}-]/gu, '')}`, due: null, paid_on: paid ? paid.paid_on : null, answers: {}, result, lines: bill.lines.map((x) => ({ item: x.item, ordered: form.order === 'own' ? null : ordered(x.item), received: came(x.item), billed: x.quantity, price: x.price })) };
+    return {
+      id: form.number.trim(), supplier: m.supplier, order_id: m.order && m.order.id, date: form.date, due: null, paid_on: null, answers: {}, result: { status: 'ready', findings: [] },
+      total: paisa(form.total), tax: paisa(form.tax) || 0, discount: paisa(form.discount) || 0, ...(typed ? { orders: [m.order], receipts: m.receipts } : {}),
+      lines: form.lines.map((x, i) => ({ item: m.items[i], ordered: typed ? null : ordered(m.items[i]), received: came(m.items[i]), billed: count(x.quantity), price: paisa(x.price) })),
+    };
   }
   return { read, picture, toForm, match, missing, toBill, taka, paisa };
 })();

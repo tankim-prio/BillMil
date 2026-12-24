@@ -115,3 +115,43 @@ def test_unclear_number_waits_for_a_person():
 
 def test_bill_number_cleaning():
     assert normal_number("mp - 218") == normal_number("MP/218") == "MP218"
+
+
+@pytest.mark.parametrize("where", ["approved", "waiting"])
+def test_second_copy_is_caught_before_anything_is_paid(where):
+    result = check_bill(replace(GOOD, id="a/1"), [ORDER], RECEIPTS, **{where: [GOOD]})
+    assert (result.status, codes(result)) == ("hold", ["repeat"])
+
+
+def test_same_goods_under_a_new_number_after_approval():
+    later = replace(GOOD, id="A-2", billed_on=date(2027, 1, 20))
+    assert codes(check_bill(later, [ORDER], RECEIPTS, approved=[GOOD])) == ["over_quantity"] * 2
+
+
+def test_bangla_bill_numbers():
+    assert normal_number("বিল-৪৫") == normal_number("বিল 45") != normal_number("বিল-৪৬")
+    a, b = replace(GOOD, id="বিল-৪৫", order_id="PO-0", total=D("1")), replace(GOOD, id="বিল-৪৬")
+    assert check(b, paid=[a]).status == "ready"
+
+
+def test_vat_and_discount():
+    assert check(replace(GOOD, tax=D("1575"), total=D("12075"))).status == "ready"
+    assert check(replace(GOOD, discount=D("500"), total=D("10000"))).status == "ready"
+    assert codes(check(replace(GOOD, tax=D("1575")))) == ["total_mismatch"]
+    assert codes(check(replace(GOOD, tax=D("3000"), total=D("13500")))) == ["high_tax"]
+
+
+def test_part_quantities():
+    order = Order("PO-1", "acme", (Line("dye", D("12.5"), D("410.50")),))
+    came = [Receipt("PO-1", date(2026, 12, 14), (Line("dye", D("12.5")),))]
+    bill = replace(GOOD, lines=order.lines, total=D("5131.25"))
+    assert check_bill(bill, [order], came).status == "ready"
+    more = replace(bill, lines=(Line("dye", D("13.25"), D("410.50")),), total=D("5439.13"))
+    f = check_bill(more, [order], came).findings[0]
+    assert (f.expected, f.actual, f.extra) == ("12.5", "13.25", D("307.88"))
+
+
+def test_date_in_the_future():
+    late = replace(GOOD, billed_on=date(2031, 1, 1))
+    assert codes(check_bill(late, [ORDER], RECEIPTS, today=date(2026, 12, 24))) == ["future_date"]
+    assert check_bill(GOOD, [ORDER], RECEIPTS, today=date(2026, 12, 19)).status == "ready"

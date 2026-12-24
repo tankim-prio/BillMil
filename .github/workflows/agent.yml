@@ -23,12 +23,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: curl -sf --retry 10 --retry-connrefused --max-time 900 "$MODEL_URL/api/pull" -d "{\"model\":\"$MODEL_NAME\",\"stream\":false}"
+      - run: |
+          for M in "$MODEL_NAME" bge-m3; do
+            curl -sf --retry 10 --retry-connrefused --max-time 900 "$MODEL_URL/api/pull" -d "{\"model\":\"$M\",\"stream\":false}"
+          done
       - run: python -m eval.agent
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B agent-results
-          git add eval/results/agent.json
+          git add eval/results/agent.json eval/results/rag.json
           git commit -m "Agent results with $MODEL_NAME"
           git push -f origin agent-results
