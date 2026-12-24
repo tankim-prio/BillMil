@@ -1,0 +1,29 @@
+name: train-reader
+# Started by hand. Trains on a free GitHub runner and pushes the result to its own branch for review.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        default: "8"
+  push:
+    branches: [train]
+permissions:
+  contents: write
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -r requirements-model.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python training/train_reader.py --epochs ${{ inputs.epochs || '8' }}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B trained-reader
+          git add models eval/results
+          git commit -m "Trained reader and its test results"
+          git push -f origin trained-reader

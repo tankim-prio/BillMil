@@ -1,0 +1,53 @@
+{
+ "all": {
+  "bills": 150,
+  "f1": 0.775,
+  "bills_fully_right": 0.38,
+  "fields": {
+   "supplier": 0.9,
+   "bill_no": 0.5597,
+   "order_no": 0.5773,
+   "date": 0.9498,
+   "total": 0.777,
+   "item": 0.7889,
+   "quantity": 0.8222,
+   "price": 0.7644,
+   "amount": 0.7578
+  },
+  "wrong_without_warning": 0
+ },
+ "en": {
+  "bills": 67,
+  "f1": 0.9506,
+  "bills_fully_right": 0.7015,
+  "fields": {
+   "supplier": 1.0,
+   "bill_no": 0.9403,
+   "order_no": 1.0,
+   "date": 1.0,
+   "total": 0.9474,
+   "item": 0.9645,
+   "quantity": 0.9543,
+   "price": 0.9289,
+   "amount": 0.9086
+  },
+  "wrong_without_warning": 0
+ },
+ "bn": {
+  "bills": 83,
+  "f1": 0.6359,
+  "bills_fully_right": 0.1205,
+  "fields": {
+   "supplier": 0.8193,
+   "bill_no": 0.239,
+   "order_no": 0.2166,
+   "date": 0.9091,
+   "total": 0.638,
+   "item": 0.6522,
+   "quantity": 0.7194,
+   "price": 0.6364,
+   "amount": 0.6403
+  },
+  "wrong_without_warning": 0
+ }
+}

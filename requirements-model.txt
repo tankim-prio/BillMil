@@ -1,0 +1,8 @@
+# only needed for training, or to use the trained reader
+# CPU build: pip install -r requirements-model.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+transformers>=4.44
+sentencepiece
+safetensors
+huggingface_hub
+pyarrow

@@ -1,0 +1,77 @@
+"""The browser has its own copy of two Python files. These tests keep them the same."""
+import json
+import random
+import shutil
+import subprocess
+from dataclasses import asdict
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from billmil.matching import check_bill
+from billmil.models import Bill, Line, Order, Receipt
+from billmil.reading.parse import parse
+from eval.read_rules import rows, words
+
+DEMO = Path(__file__).resolve().parent.parent / "demo"
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+
+
+def node(code: str, data):
+    run = subprocess.run(["node", "-e", code], input=json.dumps(data), capture_output=True, text=True, cwd=DEMO)
+    assert run.returncode == 0, run.stderr
+    return json.loads(run.stdout)
+
+
+def test_reader_gives_the_same_answer():
+    pages = [words(r) for r in rows("test") + rows("train")[:150]]
+    js = node("const R=require('./reader.js');const d=JSON.parse(require('fs').readFileSync(0));"
+              "console.log(JSON.stringify(d.map(R.parse)))", [[asdict(w) for w in p] for p in pages])
+    for page, got in zip(pages, js):
+        assert got == asdict(parse(page))
+
+
+def random_case(seed: int):
+    rng = random.Random(seed)
+    items = ["a", "b", "c", "d"]
+
+    def lines(n):
+        return tuple(Line(rng.choice(items), rng.choice([1, 5, 10]), Decimal(rng.choice([2, 3, 4]))) for _ in range(n))
+
+    day = date(2026, 12, 20)
+    order = Order("PO-1", rng.choice(["s", "s", "t"]), tuple(Line(i, 10, Decimal(3)) for i in items[:3]))
+    receipts = [Receipt("PO-1", day, lines(rng.randint(1, 5))) for _ in range(rng.randint(0, 2))]
+    paid = []
+    for n in range(rng.randint(0, 2)):
+        x = lines(2)
+        paid.append(Bill(rng.choice(["B 1", f"P-{n}"]), "s", rng.choice(["PO-1", "PO-2"]),
+                         day - timedelta(days=rng.randint(0, 12)), sum(i.amount for i in x), x))
+    x = lines(rng.randint(1, 3))
+    total = sum(i.amount for i in x) + rng.choice([0, 0, 0, 5])
+    return Bill("B-1", "s", rng.choice(["PO-1", "PO-1", "PO-9"]), day, total, x), order, receipts, paid
+
+
+def test_rules_give_the_same_answer():
+    cases = [random_case(s) for s in range(400)]
+
+    def js_lines(ls):
+        return [{"item": x.item, "quantity": x.quantity, "price": int(x.price * 100)} for x in ls]
+
+    def js_bill(b):
+        return {"id": b.id, "supplier": b.supplier, "order_id": b.order_id, "date": b.billed_on.isoformat(),
+                "total": int(b.total * 100), "lines": js_lines(b.lines)}
+
+    data = [{"bill": js_bill(b), "orders": [{"id": o.id, "supplier": o.supplier, "lines": js_lines(o.lines)}],
+             "receipts": [{"order_id": r.order_id, "lines": js_lines(r.lines)} for r in rs],
+             "paid": [js_bill(p) for p in ps]} for b, o, rs, ps in cases]
+    js = node("const R=require('./rules.js');const d=JSON.parse(require('fs').readFileSync(0));"
+              "console.log(JSON.stringify(d.map(c=>R.check(c.bill,c.orders,c.receipts,c.paid))))", data)
+    seen = set()
+    for (b, o, rs, ps), got in zip(cases, js):
+        want = check_bill(b, [o], rs, ps)
+        assert (got["status"], got["at_risk"]) == (want.status, int(want.at_risk * 100))
+        assert [f["code"] for f in got["findings"]] == [f.code for f in want.findings]
+        seen |= {f.code for f in want.findings}
+    assert len(seen) >= 7  # the random cases really cover the rules
