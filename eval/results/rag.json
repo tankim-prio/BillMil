@@ -1,0 +1,102 @@
+{
+ "embedder": "bge-m3",
+ "vectors": 31,
+ "limit": 0.6,
+ "meaning_only_new": 26,
+ "tuned": {
+  "questions": 73,
+  "right": 73,
+  "wrong": []
+ },
+ "new": {
+  "questions": 40,
+  "right": 31,
+  "wrong": [
+   "What must be paid before next Thursday?",
+   "৬০ হাজার টাকার বিলে কার সই লাগে?",
+   "Can we pay before delivery?",
+   "বিল পাওয়ার কত দিনের মধ্যে টাকা দিতে হয়?",
+   "মাল খারাপ এলে কী করব?",
+   "The vendor increased the rate after we ordered",
+   "We got 80 of 100 pieces, how much do we pay?",
+   "ব্যাংকের তথ্য পাল্টাতে বলেছে, কী করণীয়?",
+   "আমার বেতন কবে পাব?"
+  ]
+ },
+ "written": {
+  "accepted": "2/8",
+  "answers": [
+   {
+    "question": "Is my signature enough for 75,000 taka?",
+    "right_rule": 1,
+    "found": [
+     1
+    ],
+    "answer": null,
+    "why_not": "the answer uses words that are not in the rule"
+   },
+   {
+    "question": "Can we pay before delivery?",
+    "right_rule": 2,
+    "found": [
+     8,
+     2
+    ],
+    "answer": null,
+    "why_not": "the model found no answer in the rule"
+   },
+   {
+    "question": "Some cartons arrived torn, what is the process?",
+    "right_rule": 3,
+    "found": [
+     3,
+     5
+    ],
+    "answer": "Damaged goods must be returned within 7 days by the customer, who should tell the supplier in writing and keep a photo. [3]",
+    "why_not": ""
+   },
+   {
+    "question": "The vendor increased the rate after we ordered",
+    "right_rule": 4,
+    "found": [],
+    "answer": null,
+    "why_not": ""
+   },
+   {
+    "question": "We got 80 of 100 pieces, how much do we pay?",
+    "right_rule": 5,
+    "found": [],
+    "answer": null,
+    "why_not": ""
+   },
+   {
+    "question": "Onboarding a new vendor, what documents?",
+    "right_rule": 6,
+    "found": [
+     6
+    ],
+    "answer": null,
+    "why_not": "the answer uses words that are not in the rule"
+   },
+   {
+    "question": "I got an email with a different account number for payment",
+    "right_rule": 7,
+    "found": [
+     7
+    ],
+    "answer": null,
+    "why_not": "the model found no answer in the rule"
+   },
+   {
+    "question": "Do we get a discount if the shipment is late?",
+    "right_rule": 8,
+    "found": [
+     8,
+     2
+    ],
+    "answer": "Yes, if the shipment is more than 10 days late, we may get a discount of 2 percent. [8]",
+    "why_not": ""
+   }
+  ]
+ }
+}
