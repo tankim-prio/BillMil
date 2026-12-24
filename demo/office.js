@@ -29,7 +29,7 @@ const Office = (() => {
     const lines = o.lines.map((x, i) => `<div class="line three">${label(TEXT.item, text(`order.lines.${i}.item`, x.item, 'required maxlength="120"'))}${label(TEXT.ordered, text(`order.lines.${i}.quantity`, x.quantity, 'required inputmode="decimal"'))}${label(TEXT.agreed, text(`order.lines.${i}.price`, x.price, 'required inputmode="decimal"'))}</div>`).join('');
     const came = order ? order.lines.map((x) => {
       const before = DATA.receipts.filter((y) => y.order_id === order.id).flatMap((y) => y.lines).filter((y) => y.item === x.item).reduce((n, y) => n + y.quantity, 0);
-      return label([0, 1].map((l) => `${(DATA.names.items[x.item] || [x.item, x.item])[l]} (${before}/${x.quantity})`), text(`receipt.lines.${x.item}`, r.lines[x.item], 'inputmode="decimal"'));
+      return label([0, 1].map((l) => `${(DATA.names.items[x.item] || [x.item, x.item])[l]} (${W().came[l].replace('{a}', before).replace('{b}', x.quantity)})`), text(`receipt.lines.${x.item}`, r.lines[x.item], 'inputmode="decimal"'));
     }).join('') : '';
     return `<div><h1>${t(W().title)}</h1><p class="sub">${t(W().sub)}</p></div>${problem()}
 ${card('receipt', W().goods, label(TEXT.order, pick('receipt.order_id', DATA.orders.map((x) => [x.id, `${x.id}, ${DATA.names.suppliers[x.supplier][L()]}`]), r.order_id)) + label(W().day, text('receipt.received_on', r.received_on, 'type="date" required')) + came, W().save)}

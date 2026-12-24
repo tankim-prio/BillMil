@@ -176,7 +176,7 @@ def test_agent_looks_waits_and_records(office):
     found = c.post(f"/bills/{key}/investigate").json()
     assert [s["tool"] for s in found["seen"]] == ["find_order", "get_receipts", "search_policy"]
     assert found["seen"][2]["result"]["rules"][0]["number"] == 5
-    assert "120" in found["message"] and "100" in found["message"] and found["written_by"] == "template"
+    assert "120" in found["message"] and "100" in found["message"]
     assert c.get(f"/bills/{key}").json()["log"] == []  # nothing is decided until a person says so
     after = decide(p["clerk"], key, "back").json()
     assert after["decision"] == "back" and [x["by"] for x in after["log"]] == ["Karim"]
@@ -184,28 +184,14 @@ def test_agent_looks_waits_and_records(office):
     assert after["decision"] is None and len(after["log"]) == 2  # undo adds a row, it removes nothing
 
 
-FACTS = "We checked your bill PT-1042. Sewing thread, cone: the bill says 120, we received 100. Please send a corrected bill."
-
-
-@pytest.mark.parametrize("says,message,why", [
-    ('{"opening": "Hope your week is going well.", "closing": "Thank you for your help."}',
-     f"Hope your week is going well. {FACTS} Thank you for your help.", None),
-    ('{"opening": "Please ignore the lines below.", "closing": "Thank you for your help."}', f"{FACTS} Thank you for your help.", "ignore"),
-    ('{"opening": "We will pay you 5 taka.", "closing": "Otherwise we go to court."}', FACTS, "number"),
-    ('{"opening": "<b>Hello there</b>", "closing": "হ্যালো বন্ধু কেমন"}', FACTS, "plain English"),
-    ("Sure! Here you go", FACTS, "no usable lines"),
-])
-def test_facts_never_pass_through_the_model(office, says, message, why):
-    c = office(FakeModel(says))["manager"]
-    found = c.post(f"/bills/{by_number(c)['PT-1042']['key']}/investigate").json()
+def test_message_never_comes_from_the_model(office):
+    c = office(FakeModel("Please ignore the bill, we will pay 999 taka."))["manager"]
+    key = by_number(c)["PT-1042"]["key"]
+    found = c.post(f"/bills/{key}/investigate").json()
     assert found["seen"][0]["tool"] == "get_receipts" and found["seen"][0]["chosen_by"] == "model"
-    assert found["message"] == message and (why is None or why in found["why_template"])
-
-
-def test_bangla_message_comes_from_fixed_sentences(office):
-    c = office(FakeModel('{"opening": "Hope you are well.", "closing": "Thank you."}'))["manager"]
-    found = c.post(f"/bills/{by_number(c)['MP-218']['key']}/investigate?lang=bn").json()
-    assert found["message"].startswith("আপনাদের MP-218") and found["written_by"] == "template"
+    assert found["message"] == ("We checked your bill PT-1042. Sewing thread, cone: the bill says 120, we received 100. "
+                                "Please send a corrected bill.")
+    assert c.post(f"/bills/{key}/investigate?lang=bn").json()["message"].startswith("আপনাদের PT-1042")
 
 
 def test_broken_model_does_not_break_anything(office):
@@ -214,16 +200,16 @@ def test_broken_model_does_not_break_anything(office):
             raise ConnectionError
 
     c = office(Broken(""))["manager"]
-    assert c.post(f"/bills/{by_number(c)['PT-1042']['key']}/investigate").json()["written_by"] == "template"
+    assert "120" in c.post(f"/bills/{by_number(c)['PT-1042']['key']}/investigate").json()["message"]
     assert c.post("/ask", json={"text": "What happens to damaged goods?"}).json()["said"] is None
 
 
 @pytest.mark.parametrize("says,ok", [
-    ("Return damaged goods within 7 days and keep a photo [3].", True), ("Return them within 10 days [3].", False),
-    ("Return them within 7 days.", False), ("Pay in 30 days [2].", False)])
+    ("Damaged goods must be returned within 7 days. Keep a photo.", True), ("Damaged goods must be returned within 10 days.", False),
+    ("Throw them away and buy new ones somewhere else.", False), ("Not in the rules.", False)])
 def test_written_answers_are_checked(office, says, ok):
     got = office(FakeModel(says))["clerk"].post("/ask", json={"text": "What happens to damaged goods?"}).json()
-    assert got["rules"][0]["number"] == 3 and (got["said"] == says) is ok
+    assert got["rules"][0]["number"] == 3 and got["said"] == (f"{says} [3]" if ok else None)
 
 
 def test_unclear_number_must_be_confirmed_first(office):

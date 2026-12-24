@@ -44,23 +44,20 @@ def main():
             codes = [f["code"] for f in b["result"]["findings"]]
             if not codes or b["result"]["status"] == "needs_fix":
                 continue
-            for lang in ("en", "bn"):  # the model writes only English, but it chooses the tools for both
+            for lang in ("en", "bn"):
                 start = time.time()
                 r = c.post(f"/bills/{b['key']}/investigate?lang={lang}").json()
                 tools = [s["tool"] for s in r["seen"]]
                 runs.append({"bill": b["id"], "lang": lang, "problems": codes, "tools": tools,
                              "chosen_by": sorted({s["chosen_by"] for s in r["seen"]}),
                              "found_what_was_needed": all(NEEDED[x] & set(tools) for x in codes if x in NEEDED),
-                             "written_by": r["written_by"], "why_template": r["why_template"],
                              "message": r["message"], "seconds": round(time.time() - start, 1)})
                 print(json.dumps(runs[-1], ensure_ascii=False), flush=True)
         rag = questions(c)
     share = lambda f, rs: f"{sum(map(f, rs))}/{len(rs)}"  # noqa: E731
-    english = [r for r in runs if r["lang"] == "en"]
     out = {"model": os.environ.get("MODEL_NAME", "qwen2.5:3b"), "runs": len(runs),
            "found_what_was_needed": share(lambda r: r["found_what_was_needed"], runs),
            "tools_used_on_average": round(statistics.mean(len(r["tools"]) for r in runs), 1),
-           "lines_accepted": share(lambda r: r["written_by"] == "model" and not r["why_template"], english),
            "median_seconds": statistics.median(r["seconds"] for r in runs), "details": runs}
     save("agent", out)
     save("rag", rag)

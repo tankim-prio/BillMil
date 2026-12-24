@@ -1,19 +1,17 @@
 """The agent that looks into a bill, built with LangGraph.
 
-  look -> use_tool -> look ... -> write -> check_words -> ask_person -> record
+  look -> use_tool -> look ... -> write -> ask_person -> record
 
-* look: chooses the next tool. The local model chooses if there is one, fixed steps if not.
-* write: ordinary code writes the facts. The model may only add a friendly first and last
-  line in English. In the first tests it kept the numbers but changed what they meant
-  (docs/agent-first-run.json), so facts never pass through the model.
-* check_words: a line that holds a number, a promise, a threat or a "no" is thrown away.
+* look: chooses the next record to open. The local model chooses if there is one, fixed steps if not.
+* write: ordinary code writes the message. The model wrote it in the first two versions. It kept
+  the numbers but changed what they meant (docs/agent-first-run.json), and when it could only add
+  a first and last line, those were not worth sending (docs/agent-second-run.json).
 * ask_person: the graph stops here and is saved. It goes on only when a person decides.
 """
 from __future__ import annotations
 
 import json
 import operator
-import re
 from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -44,9 +42,6 @@ class State(TypedDict, total=False):
     words: str
     chosen_by: str
     message: str
-    written_by: str
-    lines: dict  # what the model added: {opening, closing}
-    why_template: str
     decision: dict
 
 
@@ -99,23 +94,6 @@ def template(bill: dict, lang: str) -> str:
     return " ".join([start, *out, end])
 
 
-RISKY = re.compile(r"\b(no|not|never|none|ignore|fine|ok|okay|approv\w*|accept\w*|pay\w*|paid|refund\w*|discount\w*|promise\w*|guarantee\w*|"
-                   r"legal|court|police|lawyer|penalt\w*|fee|fees|fault|fraud\w*|cheat\w*|mistake\w*|blame|dear|regards|sincerely)\b|n['’]t\b", re.I)
-
-
-def wrong_line(line: str) -> str:
-    """Why a line from the model cannot be used, or an empty string."""
-    if re.search(r"\d", line):
-        return "it holds a number"
-    if hit := RISKY.search(line):
-        return f"it says “{hit.group(0)}”"
-    if re.search(r"[^\x20-\x7e’–]", line) or re.search(r"[\[\]{}<>*#]", line):
-        return "it is not plain English"
-    if not 8 <= len(line) <= 160:
-        return "it is too short or too long"
-    return ""
-
-
 def build(engine, model=None, saver=None):
     def look(state: State) -> dict:
         used = [s["tool"] for s in state.get("seen", [])]
@@ -150,31 +128,8 @@ def build(engine, model=None, saver=None):
             return {"seen": [{"tool": name, "result": TOOLS[name](s, state["key"], **extra), "chosen_by": state["chosen_by"]}]}
 
     def write(state: State) -> dict:
-        if not state["bill"]["result"]["findings"]:
-            return {"message": "", "written_by": "none"}
-        facts = {"message": template(state["bill"], state["lang"]), "written_by": "template"}
-        if not model or state["lang"] != "en":
-            return facts
-        try:
-            reply = model.chat([
-                {"role": "system", "content": "A buyer writes to a supplier about a bill that needs a correction. The facts are already "
-                 "written. Write only two short, polite sentences around them: a friendly first line and a friendly last line. "
-                 "Do not mention numbers, money, payment or what is wrong. No greeting with a name and no signature. "
-                 'Reply with JSON only: {"opening": "...", "closing": "..."}'},
-                {"role": "user", "content": "Write the two lines."}])
-            found = json.loads(re.search(r"\{.*\}", reply.get("content", ""), re.S).group(0))
-            return {**facts, "lines": {k: str(found.get(k, "")).strip() for k in ("opening", "closing")}}
-        except Exception:  # noqa: BLE001  no model, or an answer that is not JSON
-            return {**facts, "why_template": "the model gave no usable lines"}
-
-    def check_words(state: State) -> dict:
-        lines = state.get("lines") or {}
-        bad = {k: why for k, v in lines.items() if (why := wrong_line(v))}
-        good = {k: v for k, v in lines.items() if k not in bad}
-        out = {"why_template": "; ".join(f"{k}: {why}" for k, why in bad.items())} if bad else {}
-        if good:
-            out |= {"message": " ".join(filter(None, (good.get("opening"), state["message"], good.get("closing")))), "written_by": "model"}
-        return out
+        found = state["bill"]["result"]["findings"]
+        return {"message": template(state["bill"], state["lang"]) if found else ""}
 
     def ask_person(state: State) -> dict:
         return {"decision": interrupt({"message": state["message"]})}
@@ -187,13 +142,12 @@ def build(engine, model=None, saver=None):
         return {}
 
     g = StateGraph(State)
-    for f in (look, use_tool, write, check_words, ask_person, record):
+    for f in (look, use_tool, write, ask_person, record):
         g.add_node(f.__name__, f)
     g.add_edge(START, "look")
     g.add_conditional_edges("look", lambda s: "use_tool" if s.get("next") else "write", ["use_tool", "write"])
     g.add_edge("use_tool", "look")
-    g.add_edge("write", "check_words")
-    g.add_edge("check_words", "ask_person")
+    g.add_edge("write", "ask_person")
     g.add_edge("ask_person", "record")
     g.add_edge("record", END)
     return g.compile(checkpointer=saver)

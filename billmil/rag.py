@@ -1,8 +1,8 @@
 """Answers a question about the payment rules: search, then write, then check (RAG).
 
 Search has two parts: words (BM25, see ask.py) and meaning (vectors from bge-m3).
-The local model writes an English answer from the rules that were found. The answer
-is used only if it names its rule and every number in it stands in that rule.
+The local model writes an English answer from the rules that were found. The answer is
+used only if one of those rules holds every number and most of the words in it.
 Otherwise, and always in Bangla, the rule itself is the answer.
 """
 from __future__ import annotations
@@ -66,21 +66,21 @@ class Answers:
         """(answer, why there is none). Only for English questions."""
         if not self.model or not rules or rules[0]["lang"] != "en":
             return None, ""
-        text = "\n".join(f"[{r['number']}] {r['title']}. {r['text']}" for r in rules)
+        text = "\n".join(f"{r['title']}. {r['text']}" for r in rules)
         try:
             said = self.model.chat([
-                {"role": "system", "content": "Answer the question in one or two short sentences, using only the payment rules given. "
-                 "End with the number of the rule in square brackets, like [3]. If the rules do not answer it, reply: not in the rules."},
+                {"role": "system", "content": "Answer the question in one or two short sentences. Use only the payment rules given, and keep "
+                 "their words. If the rules do not answer it, reply only: not in the rules."},
                 {"role": "user", "content": f"Payment rules:\n{text}\n\nQuestion: {question}"}])["content"].strip()
         except Exception:  # noqa: BLE001
             return None, "the model did not answer"
-        cited = {int(n) for n in re.findall(r"\[(\d+)\]", said)}
-        source = " ".join(r["title"] + " " + r["text"] for r in rules if r["number"] in cited)
-        if not cited or not cited <= {r["number"] for r in rules}:
-            return None, "the answer does not name a rule that was found"
-        extra = numbers(re.sub(r"\[\d+\]", "", said)) - numbers(source)
+        if "not in the rules" in said.lower() or len(said) > 500:
+            return None, "the model found no answer in the rule"
+        share = {r["number"]: ask.covered(said, r) for r in rules}
+        best = max(rules, key=lambda r: share[r["number"]])
+        if share[best["number"]] < 0.7:
+            return None, "the answer uses words that are not in the rule"
+        extra = numbers(said) - numbers(f"{best['title']} {best['text']}")
         if extra:
             return None, f"numbers that are not in the rule: {', '.join(sorted(extra))}"
-        if len(said) > 500:
-            return None, "too long"
-        return said, ""
+        return f"{said} [{best['number']}]", ""

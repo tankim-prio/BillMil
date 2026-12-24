@@ -357,7 +357,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
         if not graph.get_state(where).values:
             graph.invoke({"key": key, "bill": shown, "lang": lang}, where)
         now = graph.get_state(where).values
-        return {k: now.get(k) for k in ("seen", "message", "written_by", "why_template")}
+        return {k: now.get(k) for k in ("seen", "message")}
 
     @app.post("/bills/{key}/decision")
     def decide(key: int, d: Decision, user: User):

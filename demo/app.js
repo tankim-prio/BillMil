@@ -84,9 +84,8 @@ function agentPanel(b, k) {
   if (k === 'ready' || k === 'unclear') return '';
   const a = agentOf(b);
   if (!a) return DATA.server && b.decision !== 'yes' ? `<div><button type="button" class="second" data-do="agent"${state.busy ? ' disabled' : ''}>${t(state.busy ? TEXT.agent.busy : TEXT.agent.run)}</button></div>` : '';
-  const by = a.written_by === 'model' ? t(TEXT.agent.byModel) : a.why_template ? t(TEXT.agent.refused) : t(TEXT.agent.byTemplate);
   return `<details class="card"><summary>${t(TEXT.agent.title)}</summary><ol class="trail">${a.seen.map((x) => `<li><span class="chip who ${x.chosen_by === 'rule' ? 'code' : 'ai'}">${t(TEXT.who[x.chosen_by === 'rule' ? 'code' : 'ai'])}</span><span>${t(TEXT.agent.tools[x.tool])}</span></li>`).join('')}
-<li><span class="chip who ${a.written_by === 'model' ? 'ai' : 'code'}">${t(TEXT.who[a.written_by === 'model' ? 'ai' : 'code'])}</span><span>${by}</span></li></ol><div class="msg box">${esc(a.message)}</div>${DATA.server ? '' : `<p class="small" style="padding:10px 0">${t(TEXT.agent.recorded)}</p>`}</details>`;
+<li><span class="chip who code">${t(TEXT.who.code)}</span><span>${t(TEXT.agent.wrote)}</span></li></ol><div class="msg box">${esc(a.message)}</div>${DATA.server ? '' : `<p class="small" style="padding:10px 0">${t(TEXT.agent.recorded)}</p>`}</details>`;
 }
 
 /* "Use my own bill": choose a file, wait, then correct what was read */
@@ -255,7 +254,7 @@ function tests() {
     box(T.reading, `<p class="small">${t(T.readingNote, { n: Q.test.all.bills, h: Q.hard.all.bills })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th colspan="2" class="n">${t(T.en)}</th><th colspan="2" class="n">${t(T.bn)}</th><th class="n">${t(T.hard)}</th><th></th></tr><tr><th>${t(T.method)}</th>${[0, 1].map(() => `<th class="n">${t(T.fields)}</th><th class="n">${t(T.perfect)}</th>`).join('')}<th class="n">${t(T.fields)}</th><th class="n">${t(T.silent)}</th></tr></thead><tbody>${row(T.rules, 'rules')}${M ? row(T.noLora, 'no_lora') + row(T.lora, 'lora') : ''}</tbody></table></div>${M ? `<p style="margin-top:12px">${t(T.loraText, { a: digits((M.cord_test_word_f1.no_lora * 100).toFixed(0)), b: digits((M.cord_test_word_f1.lora * 100).toFixed(0)), n: num(M.trained_numbers.lora), all: num(Math.round(M.all_numbers / 1e6)) })}</p>` : ''}`);
   }
   if (K) box(T.ask, `<p>${t(T.askText, { a: K.new.right, n: K.new.questions, b: K.tuned.right, m: K.tuned.questions })}${A ? ` ${t(T.ragText, { a: A.new.right, n: A.new.questions, w: part(A.written.accepted) })}` : ''}</p>`);
-  if (G) box(T.agent, `<p>${t(T.agentText, { found: part(G.found_what_was_needed), used: G.tools_used_on_average, en: part(G.lines_accepted) })}</p>`);
+  if (G) box(T.agent, `<p>${t(T.agentText, { found: part(G.found_what_was_needed), used: G.tools_used_on_average })}</p>`);
   return out.join('');
 }
 

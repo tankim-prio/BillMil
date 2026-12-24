@@ -116,9 +116,7 @@ const TEXT = {
   agent: {
     title: ['What the AI agent looked into', 'AI এজেন্ট কী কী খুঁজেছে'], run: ['Let the AI agent look into it', 'AI এজেন্টকে খুঁজতে দিন'], busy: ['Looking…', 'খুঁজছে…'],
     recorded: ['This is a recorded run. The agent works live when you run the project with Docker.', 'এটা আগে চালানো ফল। Docker দিয়ে চালালে এজেন্ট সরাসরি কাজ করে।'],
-    byModel: ['Added a friendly first or last line. Code wrote all the facts', 'শুরুর বা শেষের ভদ্র লাইন লিখেছে। সব তথ্য কোডের লেখা'],
-    byTemplate: ['Wrote this message from fixed sentences', 'তৈরি বাক্য দিয়ে বার্তাটা লিখেছে'],
-    refused: ["The AI's lines failed the check, so this message uses only fixed sentences", 'AI-এর লেখা লাইন পরীক্ষায় টেকেনি, তাই শুধু তৈরি বাক্য ব্যবহার হয়েছে'],
+    wrote: ['Wrote this message from fixed sentences', 'তৈরি বাক্য দিয়ে বার্তাটা লিখেছে'],
     tools: { find_order: ['Opened the order', 'অর্ডারটা দেখেছে'], get_receipts: ['Counted the goods that arrived', 'কত মাল এসেছে গুনেছে'], find_similar_bills: ['Looked for earlier bills like this one', 'আগে এমন বিল এসেছিল কিনা দেখেছে'], supplier_history: ["Looked at this supplier's past bills", 'এই সাপ্লায়ারের আগের বিল দেখেছে'], search_policy: ['Found the payment rule for this problem', 'এই সমস্যার পেমেন্টের নিয়ম খুঁজেছে'] },
   },
   fc: {
@@ -162,7 +160,7 @@ const TEXT = {
   howSub: ['AI reads and explains. Ordinary code does the maths. A person decides.', 'AI পড়ে ও বোঝায়। সাধারণ কোড হিসাব করে। সিদ্ধান্ত মানুষের।'],
   office: {
     title: ['Records', 'রেকর্ড'], sub: ['Bills are compared with what you enter here.', 'এখানে যা লিখবেন, বিল তার সাথে মেলানো হবে।'], saved: ['Saved.', 'সেভ হয়েছে।'], save: ['Save', 'সেভ করুন'],
-    goods: ['Goods received', 'মাল পাওয়া গেছে'], day: ['Day', 'তারিখ'], order: ['New order', 'নতুন অর্ডার'], orderNo: ['Order number', 'অর্ডার নম্বর'], supplier: ['New supplier', 'নতুন সাপ্লায়ার'],
+    goods: ['Goods received', 'মাল পাওয়া গেছে'], day: ['Day', 'তারিখ'], came: ['{a} of {b} here', '{b}-এর {a} এসেছে'], order: ['New order', 'নতুন অর্ডার'], orderNo: ['Order number', 'অর্ডার নম্বর'], supplier: ['New supplier', 'নতুন সাপ্লায়ার'],
     name: ['Name', 'নাম'], nameEn: ['Name', 'নাম'], nameBn: ['Name in Bangla (optional)', 'বাংলায় নাম (না দিলেও চলে)'], place: ['Place (optional)', 'ঠিকানা (না দিলেও চলে)'],
     clerk: ['A manager or the director adds orders and suppliers.', 'অর্ডার ও সাপ্লায়ার যোগ করেন ম্যানেজার বা ডিরেক্টর।'],
     people: ['People', 'ব্যবহারকারী'], addPerson: ['Add a person', 'নতুন ব্যবহারকারী'], role: ['Role', 'দায়িত্ব'], create: ['Create account', 'অ্যাকাউন্ট খুলুন'], off: ['Switch off', 'বন্ধ করুন'], on: ['Switch on', 'চালু করুন'],
@@ -193,7 +191,7 @@ const TEXT = {
     en: ['English', 'ইংরেজি'], bn: ['Bangla', 'বাংলা'], method: ['Method', 'পদ্ধতি'], fields: ['Fields (F1)', 'আলাদা ঘর'], perfect: ['Whole bill right', 'পুরো বিল ঠিক'],
     hard: ['Bad photos', 'খারাপ ছবি'], silent: ['Wrong with no warning', 'ভুল, কিন্তু সতর্ক করেনি'], rules: ['Rules', 'নিয়ম'], noLora: ['Model without LoRA', 'LoRA ছাড়া মডেল'], lora: ['Model with LoRA', 'LoRA সহ মডেল'],
     loraText: ['The rules win on new layouts, so BillMil uses the rules. On real shop receipts (CORD), training with LoRA raised the word score from {a}% to {b}%. It trains {n} of {all} million numbers.', 'নতুন নকশায় নিয়ম ভালো করেছে, তাই BillMil নিয়মই ব্যবহার করে। আসল দোকানের রসিদে (CORD) LoRA দিয়ে শেখালে শব্দের স্কোর {a}% থেকে {b}% হয়েছে। {all} মিলিয়নের মধ্যে মাত্র {n}টা সংখ্যা শেখানো হয়।'],
-    agent: ['AI agent', 'AI এজেন্ট'], agentText: ['Qwen 2.5 (3B) opened the records it needed on {found} runs, but opened {used} on average, often more than needed. Code writes all facts in the message, because in the first test the model kept the numbers but changed their meaning. Its friendly lines passed the checks on {en} runs.', 'Qwen 2.5 (3B) দরকারি রেকর্ড খুলেছে {found}, তবে গড়ে {used}টা খুলেছে, যা অনেক সময় দরকারের বেশি। বার্তার সব তথ্য কোড লেখে, কারণ প্রথম পরীক্ষায় মডেল সংখ্যা ঠিক রেখেও অর্থ বদলে ফেলেছিল। তার ভদ্র লাইনগুলো পরীক্ষায় টিকেছে {en}।'],
+    agent: ['AI agent', 'AI এজেন্ট'], agentText: ['Qwen 2.5 (3B) opened the records it needed on {found} runs, but opened {used} on average, often more than needed. Code writes every message, because in the tests the model kept the numbers but changed their meaning.', 'Qwen 2.5 (3B) দরকারি রেকর্ড খুলেছে {found}, তবে গড়ে {used}টা খুলেছে, যা অনেক সময় দরকারের বেশি। সব বার্তা কোড লেখে, কারণ পরীক্ষায় মডেল সংখ্যা ঠিক রেখেও অর্থ বদলে ফেলেছিল।'],
     ask: ['Questions', 'প্রশ্ন'], askText: ['{a} of {n} new questions were understood by words alone. These were written before the search was tuned. On the {m} questions used for tuning it is {b}.', 'শুধু শব্দ দিয়ে নতুন {n}টা প্রশ্নের {a}টা বুঝেছে। প্রশ্নগুলো খোঁজার নিয়ম ঠিক করার আগে লেখা। যে {m}টা প্রশ্ন দেখে নিয়ম ঠিক করা, সেখানে {b}টা।'],
     ragText: ['With Docker, search by meaning is added: {a} of {n}. The AI wrote an answer that passed the checks on {w} English questions.', 'Docker-এ অর্থ দিয়েও খোঁজা হয়: {n}টার {a}টা। ইংরেজি প্রশ্নে AI-এর লেখা উত্তর পরীক্ষায় টিকেছে {w}।'],
   },
