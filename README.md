@@ -72,7 +72,7 @@ Test programs write every number below into [`eval/results`](eval/results). The 
 | Model, last layer only | 0.67 | 0% | 0.48 | 0% | 0.37 |
 | Model with LoRA | 0.78 | 28% | 0.57 | 1% | 0.50 |
 
-The rules win, so BillMil uses the rules. Still, 170 of the 250 bills had at least one wrong number, so unsure values are marked and a person checks them. All 170 were marked.
+The rules win, so BillMil uses the rules. Still, 170 of the 250 bills had at least one wrong value, so unsure values are marked and a person checks them. All 170 were marked.
 
 LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.82 to 0.88 while training 301,834 of 118 million numbers. The saved part is 0.6 MB.
 
