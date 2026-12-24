@@ -4,7 +4,7 @@
 
 ### [▶ Try the live demo](https://tankim-prio.github.io/BillMil/)
 
-No login and nothing to install. Works in Bangla and English, on a phone or a computer.
+No login and nothing to install. Try the samples, or use a photo of your own bill. The photo stays on your computer.
 
 ![BillMil flags a bill that charges for 120 cones of thread when 100 arrived](docs/images/check.png)
 
@@ -14,21 +14,28 @@ Companies pay supplier bills every day. Someone has to compare each bill with th
 
 BillMil does the comparison and answers in one line. For example: 100 cones of thread arrived, the bill charges for 120, so BillMil says **"Do not pay yet: ৳1,700 extra"** and prepares a message for the supplier.
 
-## What works today
+## What it does
 
-This is step 1 of 5. The table shows what is built and what is planned.
-
-| Part | Built with | Status |
+| Step | Built with | Where it runs |
 | --- | --- | --- |
-| Compare a bill with the order, goods received and past bills | Python | Working |
-| Ask a person when a number is unclear | Python, JavaScript | Working |
-| Approve or send back, with a message for the supplier | JavaScript | Working in the demo |
-| Read a photo or PDF | Tesseract OCR | Step 2 |
-| API, database and an agent that looks into problems | FastAPI, PostgreSQL, LangGraph, Docker | Step 3 |
-| Own model that finds the supplier, items and prices | PyTorch, LoRA | Step 4 |
-| Typed questions and a 4-week spending forecast | RAG, SQL, PyTorch | Step 5 |
+| Reads a photo or PDF of a bill, in Bangla or English | Tesseract OCR | Demo and server |
+| Finds the supplier, items, quantities and prices | Rules checked by arithmetic | Demo and server |
+| Does the same with a trained model, to compare | PyTorch, own LoRA layers, multilingual E5 | `training/`, `billmil/reading/model.py` |
+| Compares the bill with the order, the goods received and past bills | Python, JavaScript copy | Demo and server |
+| Looks into a problem and drafts a message to the supplier | LangGraph, Qwen 2.5 through Ollama | Server. The demo shows a recorded run |
+| Stops and waits until a person decides, then keeps a record | LangGraph checkpoints, PostgreSQL | Server |
+| Answers questions about bills and payment rules | Fixed SQL queries, BM25 search | Demo and server |
+| Estimates spending for the next 4 weeks | Average, tested against a PyTorch model | Demo and server |
 
-There is no AI in the project yet. The six bills, orders and suppliers in the demo are made up.
+```mermaid
+flowchart LR
+  A[Photo or PDF] --> B[OCR] --> C[Find the values] --> D{Sure?}
+  D -- no --> P[Person corrects] --> E
+  D -- yes --> E[Compare with order,\ngoods and past bills]
+  E -- matches --> H[Person approves]
+  E -- problem --> F[Agent looks into it\nand drafts a message] --> H
+  H --> R[(Record)]
+```
 
 ## How a bill is checked
 
@@ -45,42 +52,64 @@ There is no AI in the project yet. The six bills, orders and suppliers in the de
 | Goods have not arrived | Wait |
 | None of these | Ready to pay |
 
-**Why ordinary code and not AI?** The same bill must always get the same answer. AI will read and explain. It will not do the maths, and it will not approve a payment.
+**Why ordinary code and not AI?** The same bill must always get the same answer. AI reads and explains. It does not do the maths, and it cannot approve a payment.
 
-The Python code decides and writes `demo/data.json`. The web page only shows those results. A test fails if the two ever differ.
+## How good is it?
+
+Test programs write every number below into [`eval/results`](eval/results). The demo shows the same files.
+
+<!-- model -->
+
+**The agent.** I ran Qwen 2.5 (3B) on five problem bills in two languages. In the [first run](docs/agent-first-run.json) all numbers were right, but some meanings were not. It turned "120 pieces" into "120 taka" in Bangla, and told a supplier "you've already paid". After that I added two checks and stopped using the model for Bangla. <!-- agent -->
+
+**The forecast.** Tested on 16 past dates, each time with older data only. The average of the last 8 weeks was off by 10.9%. A small PyTorch model was off by 20.8%, so BillMil uses the average. 49 weeks of data are too few for the model.
+
+**Questions.** 40 of 40 test questions were understood. I wrote these questions and tuned the search with them, so expect less on new ones.
 
 ## Run it yourself
 
-You need Python 3.10 or newer.
+**With Docker**, for the server, database and agent:
 
 ```bash
 git clone https://github.com/tankim-prio/BillMil.git
 cd BillMil
-pip install -r requirements-dev.txt
-pytest                                  # run the tests
-python scripts/build_demo.py            # check the sample bills again
-python -m http.server -d demo 8000      # open http://localhost:8000
+docker compose up                   # open http://localhost:8000
+docker compose --profile model up   # the same, with Qwen 2.5 choosing steps and writing English drafts
 ```
 
-To try your own case, edit the files in `data/sample/` and run the last two commands.
+Everything runs on your computer. There is no paid service and no key. API pages are at `http://localhost:8000/docs`.
+
+**Without Docker** (Python 3.10 or newer, plus Tesseract with Bangla to read photos):
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+python -m api.main                  # uses SQLite when DATABASE_URL is not set
+```
+
+**Training** runs on a free GitHub runner: open Actions, choose `train-reader`, press Run. On your own computer: `pip install -r requirements-model.txt` and `python training/train_reader.py`.
 
 ## Files
 
 ```text
-billmil/        checking rules and data types
-data/sample/    made-up orders, goods received and bills
-demo/           the web page
-scripts/        builds demo/data.json from the Python results
-tests/          tests for the rules and the demo
+billmil/          checking rules, agent, questions, database
+billmil/reading/  OCR, value finder, PyTorch model
+api/              FastAPI server
+demo/             the web page, which also runs without a server
+training/         made-up bill generator and training loops
+eval/             test programs and their results
+data/             made-up orders, bills and payment rules
+tests/            51 tests, also run against PostgreSQL and Docker on every push
 ```
 
 ## Limits
 
-- It cannot read a photo or PDF yet.
-- Decisions in the demo are forgotten when you refresh the page.
-- It does not handle tax, discounts, returns or foreign currency.
-- The 7-day window for suspicious amounts is a starting guess. It can be changed in `Policy`.
+- The training and test photos are made up. I have not measured it on real supplier bills yet.
+- Handwriting is not supported. Bangla letters are read less well than English ones, so a person checks the values before a bill is compared.
+- The server has no sign-in, so Docker opens it only on your own computer.
+- The demo on GitHub Pages forgets your decisions when you refresh. The server keeps them.
+- The spending data comes from another company in US dollars, taken from [an earlier project](https://github.com/tankim-prio/AI-Driven-Vendor-Invoice-Intelligence-System).
 
-## Licence
+## Data and licences
 
-[MIT](LICENSE)
+Code: MIT. Model training uses [CORD-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) receipts (CC BY 4.0) and [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT). Fonts: SIL Open Font License.

@@ -48,7 +48,7 @@ jobs:
           docker compose restart app
           curl -sf --retry 30 --retry-all-errors --retry-delay 2 localhost:8000/health
           curl -sf -X POST localhost:8000/bills/$KEY/decision -H 'content-type: application/json' -d '{"action":"back"}' | jq -e '.decision == "back"'
-          curl -sf -F file=@tests/files/bill-en.png localhost:8000/bills/read | tee /dev/stderr | jq -e '.order_id == "PO-311"'
+          curl -sf -F file=@demo/samples/bill-en.jpg localhost:8000/bills/read | tee /dev/stderr | jq -e ".total == 1100000"
       - if: failure()
         run: docker compose logs
   deploy:

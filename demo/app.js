@@ -72,7 +72,7 @@ function agentPanel(b, k) {
   const a = agentOf(b);
   if (!a) return DATA.server ? `<div><button type="button" class="second" data-do="agent"${state.busy ? ' disabled' : ''}>${t(state.busy ? TEXT.agent.busy : TEXT.agent.run)}</button></div>` : '';
   const by = a.written_by === 'model' ? t(TEXT.agent.byModel) : a.why_template ? t(TEXT.agent.refused) : t(TEXT.agent.byTemplate);
-  return `<details class="card"><summary>${t(TEXT.agent.title)}</summary><ol class="trail">${a.seen.map((x) => `<li><span class="chip who ai">${t(TEXT.who.ai)}</span><span>${t(TEXT.agent.tools[x.tool])}</span></li>`).join('')}
+  return `<details class="card"><summary>${t(TEXT.agent.title)}</summary><ol class="trail">${a.seen.map((x) => `<li><span class="chip who ${x.chosen_by === 'rule' ? 'code' : 'ai'}">${t(TEXT.who[x.chosen_by === 'rule' ? 'code' : 'ai'])}</span><span>${t(TEXT.agent.tools[x.tool])}</span></li>`).join('')}
 <li><span class="chip who ${a.written_by === 'model' ? 'ai' : 'code'}">${t(TEXT.who[a.written_by === 'model' ? 'ai' : 'code'])}</span><span>${by}</span></li></ol><div class="msg box">${esc(a.message)}</div>${DATA.server ? '' : `<p class="small" style="padding:10px 0">${t(TEXT.agent.recorded)}</p>`}</details>`;
 }
 
@@ -181,7 +181,7 @@ ${agentPanel(b, k)}
 <div class="row between"><div><h1>${need > 1 ? t(TEXT.needYou, { n: need }) : t(need ? TEXT.needOne : TEXT.needNone)}</h1><p class="sub">${t(TEXT.billsSub)}</p></div>
 ${good.length ? `<button type="button" class="main" data-do="approveAll">${t(TEXT.approveAll, { n: good.length })}</button>` : ''}</div>
 <div class="card"><table><thead><tr><th scope="col">${t(TEXT.supplier)}</th><th scope="col" class="wide">${t(TEXT.due)}</th><th scope="col" class="n">${t(TEXT.amount)}</th><th scope="col">${t(TEXT.status)}</th></tr></thead><tbody>
-${DATA.bills.map((b) => `<tr><th scope="row"><button type="button" class="link" data-do="open" data-v="${b.key}">${esc(supplier(b))}</button></th><td class="wide">${digits(day(due(b)))}</td><td class="n">${digits(taka(b.total))}</td><td>${chip(b)}</td></tr>`).join('')}
+${DATA.bills.map((b) => `<tr><th scope="row"><button type="button" class="link" data-do="open" data-v="${b.key}">${esc(supplier(b))}</button></th><td class="wide">${b.due ? digits(day(b.due)) : '–'}</td><td class="n">${digits(taka(b.total))}</td><td>${chip(b)}</td></tr>`).join('')}
 </tbody></table></div>
 <div class="cols" style="align-items:stretch"><section class="card pad grow2"><h2>${good.length ? t(TEXT.dueTitle, { total: sum(good) }) : t(TEXT.dueNone)}</h2>
 ${good.length ? `<table>${`<tbody>${byDue.map((b) => `<tr><td>${digits(day(due(b)))}</td><td>${esc(supplier(b))}</td><td class="n"><strong>${digits(taka(b.total))}</strong></td></tr>`).join('')}</tbody>`}</table>` : ''}

@@ -100,7 +100,7 @@ const TEXT = {
   },
   fc: {
     title: ['Spending in the next 4 weeks: about {v}', 'আগামী ৪ সপ্তাহে খরচ: প্রায় {v}'],
-    note: ['Likely between {low} and {high}. This part uses real weekly payments from an open data set, in US dollars, not the sample bills above.', 'সম্ভবত {low} থেকে {high}। এই অংশে উন্মুক্ত ডেটার আসল সাপ্তাহিক পেমেন্ট (ডলার) ব্যবহার হয়েছে, ওপরের নমুনা বিল নয়।'],
+    note: ['Likely between {low} and {high}. This part uses real weekly payments of another company, March 2024 to February 2025, in US dollars. It does not use the bills above.', 'সম্ভবত {low} থেকে {high}। এই অংশে অন্য এক কোম্পানির আসল সাপ্তাহিক পেমেন্ট (মার্চ ২০২৪ থেকে ফেব্রুয়ারি ২০২৫, ডলারে) ব্যবহার হয়েছে, ওপরের বিল নয়।'],
     next: ['Next 4 weeks', 'আগামী ৪ সপ্তাহ'], alt: ['Spending in blocks of 4 weeks, and an estimate between {low} and {high}', '৪ সপ্তাহ করে খরচ, আর {low} থেকে {high} পর্যন্ত অনুমান'],
     how: ['How good is this estimate?', 'অনুমানটা কতটা ভালো?'],
     why: ['Tested on {n} past dates, each time using only older data. The number is how far off the guess was on average. The simple average beat the PyTorch model, so the simple average is used.', 'আগের {n}টা তারিখে পরীক্ষা করা, প্রতিবার শুধু তার আগের ডেটা দিয়ে। সংখ্যাটা গড়ে কতটা ভুল হয়েছে। সাধারণ গড় PyTorch মডেলের চেয়ে ভালো করেছে, তাই সেটাই ব্যবহার হয়েছে।'],

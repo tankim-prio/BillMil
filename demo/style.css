@@ -117,7 +117,7 @@ progress{width:100%;height:14px;margin-top:14px;accent-color:var(--green)}
 .askbox input{min-height:58px;font-size:19px;border:2px solid var(--edge);border-radius:12px;padding:4px 18px}
 .askbox button{flex:0 0 auto}
 .inline{display:inline;min-height:0}
-.chart{width:100%;height:auto;margin-top:12px;display:block}
+.chart{width:100%;max-width:780px;height:auto;margin-top:12px;display:block}
 .chart path{fill:var(--green)}.chart .next path{fill:#8FC4B3}
 .chart .bar:hover path{fill:#0E8465}
 .chart .range,.chart line{stroke:var(--ink);stroke-width:1.5;fill:none}
