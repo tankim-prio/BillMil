@@ -2,9 +2,8 @@
  "model": "qwen2.5:3b",
  "runs": 10,
  "found_what_was_needed": "10/10",
- "tools_used_on_average": 3.8,
- "model_message_accepted": "4/5",
- "median_seconds": 17.15,
+ "tools_used_on_average": 4,
+ "median_seconds": 20.0,
  "details": [
   {
    "bill": "PT-1042",
@@ -23,10 +22,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "model",
-   "refused_because": null,
-   "message": "PT-1042, we checked your bill. The sewing thread cone is listed at 120 but we received 100. Please send a corrected bill.",
-   "seconds": 32.1
+   "message": "We checked your bill PT-1042. Sewing thread, cone: the bill says 120, we received 100. Please send a corrected bill.",
+   "seconds": 29.9
   },
   {
    "bill": "PT-1042",
@@ -45,10 +42,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": null,
    "message": "আপনাদের PT-1042 বিলটা দেখেছি। “সেলাই সুতা, কোন”: বিলে 120, আমরা পেয়েছি 100। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 13.6
+   "seconds": 14.0
   },
   {
    "bill": "MP-218",
@@ -63,10 +58,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": "it says the supplier paid",
    "message": "We checked your bill MP-218. We already paid this bill on 2026-12-05. We are closing this copy.",
-   "seconds": 17.2
+   "seconds": 15.8
   },
   {
    "bill": "MP-218",
@@ -82,10 +75,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": null,
    "message": "আপনাদের MP-218 বিলটা দেখেছি। এই বিলের টাকা আমরা দিয়েছি 2026-12-05 তারিখে। তাই এই কপিটা বাতিল করছি।",
-   "seconds": 17.1
+   "seconds": 20.1
   },
   {
    "bill": "SE-90",
@@ -104,10 +95,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "model",
-   "refused_because": null,
-   "message": "We checked your bill SE-90. The goods haven't arrived yet. Could you please let us know when they will?",
-   "seconds": 21.4
+   "message": "We checked your bill SE-90. The goods have not arrived yet. Please tell us when they will come.",
+   "seconds": 19.9
   },
   {
    "bill": "SE-90",
@@ -126,10 +115,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": null,
    "message": "আপনাদের SE-90 বিলটা দেখেছি। মাল এখনো আসেনি। কবে পাঠাবেন জানালে ভালো হয়।",
-   "seconds": 11.8
+   "seconds": 13.0
   },
   {
    "bill": "KP-401",
@@ -138,19 +125,18 @@
     "over_price"
    ],
    "tools": [
-    "find_similar_bills",
     "search_policy",
+    "find_similar_bills",
     "supplier_history",
-    "find_order"
+    "find_order",
+    "get_receipts"
    ],
    "chosen_by": [
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "model",
-   "refused_because": null,
-   "message": "We checked your bill KP-401. The bill shows A4 paper at ৳550 per ream, but our order was for ৳520 per ream. Please send a corrected bill.",
-   "seconds": 26.8
+   "message": "We checked your bill KP-401. A4 paper, ream: the bill says ৳550 each, the order says ৳520. Please send a corrected bill.",
+   "seconds": 27.9
   },
   {
    "bill": "KP-401",
@@ -159,19 +145,18 @@
     "over_price"
    ],
    "tools": [
-    "find_similar_bills",
     "search_policy",
+    "find_similar_bills",
     "supplier_history",
-    "find_order"
+    "find_order",
+    "get_receipts"
    ],
    "chosen_by": [
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": null,
    "message": "আপনাদের KP-401 বিলটা দেখেছি। “এ৪ কাগজ, রিম”: বিলে দাম ৳550, অর্ডারে ৳520। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 13.6
+   "seconds": 20.5
   },
   {
    "bill": "TC-90",
@@ -189,10 +174,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "model",
-   "refused_because": null,
-   "message": "We checked your bill TC-90. We cannot find an order for it. Could you please send a corrected bill?",
-   "seconds": 24.4
+   "message": "We checked your bill TC-90. We cannot find an order for it. Please send a corrected bill.",
+   "seconds": 23.6
   },
   {
    "bill": "TC-90",
@@ -209,10 +192,8 @@
     "model"
    ],
    "found_what_was_needed": true,
-   "written_by": "template",
-   "refused_because": null,
    "message": "আপনাদের TC-90 বিলটা দেখেছি। এর কোনো অর্ডার আমরা খুঁজে পাইনি। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 10.9
+   "seconds": 11.3
   }
  ]
 }
