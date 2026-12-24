@@ -115,7 +115,7 @@ function spending(f) {
 /* Answers from the bills on this page, including your decisions */
 function answer(text) {
   const a = Ask.understand(text, DATA), mine = (b) => !a.supplier || b.supplier === a.supplier, live = DATA.bills.filter((b) => open(b) && mine(b));
-  if (a.kind === 'policy') a.rules = a.rules.map((n) => DATA.policy.find((p) => p.number === n && p.lang === (/[\u0980-\u09ff]/.test(text) ? 'bn' : 'en')));
+  if (a.kind === 'policy') a.rules = a.rules.map((n) => DATA.policy.find((p) => p.number === n && p.lang === (/[\u0980-\u09f1]/.test(text) ? 'bn' : 'en')));
   const soon = new Date(Date.parse(DATA.server ? new Date().toISOString().slice(0, 10) : TODAY) + 7 * 864e5).toISOString().slice(0, 10);
   a.bills = {
     stuck: () => live.filter((b) => result(b).status !== 'ready'), pay: () => live.filter((b) => result(b).status === 'ready'), due: () => live.filter((b) => b.due && b.due <= soon),
@@ -229,10 +229,10 @@ ${tests()}
 /* Every number comes from eval/results, which the tests write */
 function tests() {
   const { reading_model: M, reading_rules: Q, agent: G, questions: K } = DATA.results, pc = (v) => `${num(Math.round(v * 100))}%`, part = (s) => digits(s.replace('/', L() ? '-এর ' : ' of ')), out = [];
-  const R = M ? M.made_up_test : Q && { rules: Q };
+  const R = Q && { ...(M ? M.made_up_test : {}), rules: Q };
   if (R) {
     const row = (name, k) => `<tr><th scope="row">${t(name)}</th>${['en', 'bn'].map((l) => `<td class="n">${pc(R[k][l].f1)}</td><td class="n">${pc(R[k][l].bills_fully_right)}</td>`).join('')}<td class="n">${num(R[k].all.wrong_without_warning)}</td></tr>`;
-    out.push(`<section class="card pad"><h3>${t(TEXT.tests.reading)}</h3><p class="small">${t(TEXT.tests.readingNote, { n: R.rules.all.bills })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th colspan="2" class="n">${t(TEXT.tests.en)}</th><th colspan="2" class="n">${t(TEXT.tests.bn)}</th><th></th></tr><tr><th>${t(TEXT.tests.method)}</th>${[0, 1].map(() => `<th class="n">${t(TEXT.tests.fields)}</th><th class="n">${t(TEXT.tests.perfect)}</th>`).join('')}<th class="n">${t(TEXT.tests.silent)}</th></tr></thead><tbody>${row(TEXT.tests.rules, 'rules')}${M ? row(TEXT.tests.noLora, 'no_lora') + row(TEXT.tests.lora, 'lora') : ''}</tbody></table></div></section>`);
+    out.push(`<section class="card pad"><h3>${t(TEXT.tests.reading)}</h3><p class="small">${t(TEXT.tests.readingNote, { n: R.rules.all.bills })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th colspan="2" class="n">${t(TEXT.tests.en)}</th><th colspan="2" class="n">${t(TEXT.tests.bn)}</th><th></th></tr><tr><th>${t(TEXT.tests.method)}</th>${[0, 1].map(() => `<th class="n">${t(TEXT.tests.fields)}</th><th class="n">${t(TEXT.tests.perfect)}</th>`).join('')}<th class="n">${t(TEXT.tests.silent)}</th></tr></thead><tbody>${row(TEXT.tests.rules, 'rules')}${M ? row(TEXT.tests.noLora, 'no_lora') + row(TEXT.tests.lora, 'lora') : ''}</tbody></table></div>${M ? `<p style="margin-top:12px">${t(TEXT.tests.loraText, { a: digits((M.cord_test_word_f1.no_lora * 100).toFixed(0)), b: digits((M.cord_test_word_f1.lora * 100).toFixed(0)), n: num(M.trained_numbers.lora), all: num(Math.round(M.all_numbers / 1e6)) })}</p>` : ''}</section>`);
   }
   if (G) out.push(`<section class="card pad"><h3>${t(TEXT.tests.agent)}</h3><p>${t(TEXT.tests.agentText, { m: G.model, found: part(G.found_what_was_needed), used: G.tools_used_on_average, en: part(G.model_message_accepted) })}</p></section>`);
   if (K) out.push(`<section class="card pad"><h3>${t(TEXT.tests.ask)}</h3><p>${t(TEXT.tests.askText, { right: K.right, n: K.questions })}</p></section>`);

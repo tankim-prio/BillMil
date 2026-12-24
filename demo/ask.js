@@ -42,7 +42,7 @@ const Ask = (() => {
     const q = clean(question), supplier = findSupplier(question, data.names.suppliers), { intents, stop } = data.ask;
     const hit = intents.find((i) => i.groups.every((g) => g.some((w) => (w === '{supplier}' ? supplier : q.includes(w)))));
     if (hit) return { kind: hit.id, supplier };
-    const lang = /[\u0980-\u09ff]/.test(question) ? 'bn' : 'en', found = search(question, data.policy.filter((p) => p.lang === lang), stop);
+    const lang = /[\u0980-\u09f1]/.test(question) ? 'bn' : 'en', found = search(question, data.policy.filter((p) => p.lang === lang), stop);
     if (found[0][0] >= LEAST && covered(question, found[0][1], stop) >= FEW) {
       return { kind: 'policy', supplier: null, rules: found.slice(0, 2).filter(([s]) => s >= found[0][0] * 0.7).map(([, p]) => p.number) };
     }

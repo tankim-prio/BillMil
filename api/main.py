@@ -212,7 +212,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
         with Session(engine) as s:
             found = ask.understand(q.text, names(s)["suppliers"])
             if found["kind"] == "policy":
-                lang = "bn" if any("\u0980" <= c <= "\u09ff" for c in q.text) else "en"
+                lang = "bn" if any("\u0980" <= c <= "\u09f1" for c in q.text) else "en"
                 rules = [p for n in found["rules"] for p in ask.load_policy() if p["number"] == n and p["lang"] == lang]
                 return {**found, "rules": rules, "bills": []}
             if found["kind"] == "unknown":

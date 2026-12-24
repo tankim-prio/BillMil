@@ -121,7 +121,7 @@ def wrong_words(state: State, message: str) -> str:
         return f"numbers that are not in the records: {', '.join(sorted(extra))}"
     if state["bill"]["id"].lower() not in message.lower():
         return "the bill number is missing"
-    if (state["lang"] == "bn") != bool(re.search("[\u0980-\u09ff]", message)):
+    if (state["lang"] == "bn") != bool(re.search("[\u0980-\u09f1]", message)):
         return "wrong language"
     said_as_money = numbers(" ".join(re.findall(r"(?:৳|tk\.?|taka|bdt)\s*[\d,.]+|[\d,.]+\s*(?:৳|tk\b|taka|bdt)", message, re.I)))
     if said_as_money - cash:

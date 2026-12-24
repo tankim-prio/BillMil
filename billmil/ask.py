@@ -97,7 +97,7 @@ def understand(question: str, names: dict[str, list[str]]) -> dict:
     for intent in settings()["intents"]:
         if all(any((supplier if w == "{supplier}" else w in q) for w in group) for group in intent["groups"]):
             return {"kind": intent["id"], "supplier": supplier}
-    lang = "bn" if re.search("[\u0980-\u09ff]", question) else "en"
+    lang = "bn" if re.search("[\u0980-\u09f1]", question) else "en"
     found = search(question, [p for p in _policy() if p["lang"] == lang])
     if found and found[0][0] >= LEAST and covered(question, found[0][1]) >= 0.4:
         return {"kind": "policy", "supplier": None, "rules": [p["number"] for s, p in found[:2] if s >= found[0][0] * 0.7]}

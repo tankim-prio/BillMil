@@ -20,10 +20,12 @@ def test_reads_an_english_photo():
 
 @needs_ocr
 def test_reads_a_bangla_photo_or_asks_a_person():
+    # Tesseract versions read Bangla differently. A wrong value is fine only if a person is asked to look.
     bill = parse(from_file((SAMPLES / "bill-bn.jpg").read_bytes()))
-    assert (bill.date, bill.total) == ("2026-12-22", 3100000)
-    assert [(x.quantity, x.price) for x in bill.lines] == [(40, 52000), (3, 340000)]
+    assert bill.date == "2026-12-22"
+    assert bill.total == 3100000 or "total" in bill.doubt
     assert bill.bill_no == "KP-380" or "bill_no" in bill.doubt
+    assert [(x.quantity, x.price) for x in bill.lines] == [(40, 52000), (3, 340000)] or "total" in bill.doubt
 
 
 def test_reads_the_text_inside_a_pdf():

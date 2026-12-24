@@ -75,6 +75,14 @@ def test_agent_looks_waits_and_records(client_for):
     assert after["decision"] is None and len(after["log"]) == 2  # undo adds a row, it removes nothing
 
 
+def test_taka_sign_is_fine_in_an_english_message(client_for):
+    c = client_for(FakeModel("On bill KP-401 the A4 paper costs ৳550 each, but we ordered it at ৳520. Please correct it."))
+    new = {"number": "KP-401", "supplier": "karnaphuli", "order_id": "PO-318", "billed_on": "2026-12-23", "total": "22000",
+           "lines": [{"item": "paper", "quantity": 40, "price": "550"}]}
+    key = c.post("/bills", json=new).json()["key"]
+    assert c.post(f"/bills/{key}/investigate").json()["written_by"] == "model"
+
+
 def test_bangla_message(client_for):
     c = client_for(FakeModel("MP-218 বিলটা আমি দেখেছি আপনাদের।"))  # Bangla never comes from the model
     message = c.post(f"/bills/{by_number(c)['MP-218']['key']}/investigate?lang=bn").json()["message"]

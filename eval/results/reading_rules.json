@@ -1,7 +1,7 @@
 {
  "all": {
   "bills": 150,
-  "f1": 0.775,
+  "f1": 0.7746,
   "bills_fully_right": 0.38,
   "fields": {
    "supplier": 0.9,
@@ -12,13 +12,13 @@
    "item": 0.7889,
    "quantity": 0.8222,
    "price": 0.7644,
-   "amount": 0.7578
+   "amount": 0.7556
   },
   "wrong_without_warning": 0
  },
  "en": {
   "bills": 67,
-  "f1": 0.9506,
+  "f1": 0.9497,
   "bills_fully_right": 0.7015,
   "fields": {
    "supplier": 1.0,
@@ -29,7 +29,7 @@
    "item": 0.9645,
    "quantity": 0.9543,
    "price": 0.9289,
-   "amount": 0.9086
+   "amount": 0.9036
   },
   "wrong_without_warning": 0
  },
