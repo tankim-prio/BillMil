@@ -68,9 +68,9 @@ Test programs write every number below into [`eval/results`](eval/results). The 
 
 The rules win on new layouts, so BillMil uses the rules. Every wrong bill was marked for a person to look at (93 of 93 for the rules).
 
-LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.83 to 0.94 while training 301,834 of 118 million numbers. The saved part is 0.6 MB. The model learned the three training layouts too closely, so more layouts are the next thing to try.
+LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.83 to 0.94 while training 301,834 of 118 million numbers. The saved part is 0.6 MB. It scored 0.97 on layouts it had seen, so it probably learned those three too closely. More training layouts are the next thing to try.
 
-**The agent.** I ran Qwen 2.5 (3B) on five problem bills in two languages. In the [first run](docs/agent-first-run.json) all numbers were right, but some meanings were not. It turned "120 pieces" into "120 taka" in Bangla, and told a supplier "you've already paid". After that I added two checks and stopped using the model for Bangla. <!-- agent -->
+**The agent.** I ran Qwen 2.5 (3B) on five problem bills in two languages. In the [first run](docs/agent-first-run.json) all numbers were right, but some meanings were not. It turned "120 pieces" into "120 taka" in Bangla, and told a supplier "you've already paid". So I added two checks and stopped using the model for Bangla. In the [latest run](eval/results/agent.json) it opened the records it needed on 10 of 10 runs, but often opened more than it needed. 4 of its 5 English messages passed. The fifth again said the supplier had paid, and the new check replaced it with fixed sentences.
 
 **The forecast.** Tested on 16 past dates, each time with older data only. The average of the last 8 weeks was off by 10.9%. A small PyTorch model was off by 20.8%, so BillMil uses the average. 49 weeks of data are too few for the model.
 
@@ -109,7 +109,7 @@ demo/             the web page, which also runs without a server
 training/         made-up bill generator and training loops
 eval/             test programs and their results
 data/             made-up orders, bills and payment rules
-tests/            51 tests, also run against PostgreSQL and Docker on every push
+tests/            54 tests, also run against PostgreSQL and Docker on every push
 ```
 
 ## Limits
