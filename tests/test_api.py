@@ -76,7 +76,7 @@ def test_agent_looks_waits_and_records(client_for):
 
 
 def test_bangla_message(client_for):
-    c = client_for()
+    c = client_for(FakeModel("MP-218 বিলটা আমি দেখেছি আপনাদের।"))  # Bangla never comes from the model
     message = c.post(f"/bills/{by_number(c)['MP-218']['key']}/investigate?lang=bn").json()["message"]
     assert "MP-218" in message and "বাতিল" in message
 
@@ -85,6 +85,8 @@ def test_bangla_message(client_for):
     ("Hello, bill PT-1042 charges for 120 cones of sewing thread but we received 100. Please correct it.", "model", None),
     ("Hello, bill PT-1042 charges for 120 cones but we received 95. Please correct it.", "template", "95"),
     ("Please send us a corrected bill for the sewing thread, thank you.", "template", "bill number"),
+    ("Bill PT-1042: you charged for 120 taka of thread, but we received 100 taka.", "template", "count was written as money"),
+    ("It seems you have already paid bill PT-1042 for 120 items, not 100.", "template", "supplier paid"),
     ("We will pay bill PT-1042 in full, so please do not worry about it.", "template", "promise"),
 ])
 def test_model_words_are_checked(client_for, text_from_model, by, why):

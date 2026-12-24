@@ -87,7 +87,7 @@ def money(text: str) -> int | None:
 def choices(text: str) -> list[int]:
     """What a number may really be, best guess first.
 
-    OCR often reads the taka sign as a 6 or 8 in front of the number, and mixes
+    OCR often reads the taka sign as a 5, 6 or 8 in front of the number, and mixes
     up Bangla and Latin digits that look alike. Another value is only used when
     the sums on the bill prove it.
     """
@@ -101,7 +101,7 @@ def choices(text: str) -> list[int]:
 def without_sign(v: int) -> int | None:
     """8500 -> 500, for when the 8 was a taka sign."""
     digits = str(v // 100)
-    if len(digits) > 1 and digits[0] in "68" and digits[1] != "0":
+    if len(digits) > 1 and digits[0] in "568" and digits[1] != "0":
         return int(digits[1:]) * 100 + v % 100
     return None
 

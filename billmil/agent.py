@@ -5,6 +5,8 @@
 * look: chooses the next tool. The local model chooses if there is one, fixed steps if not.
 * check_words: every number in the message must come from the bill or from a tool.
   If one does not, the message is thrown away and written from a template.
+  The model writes only English. In the first test its Bangla kept the numbers but
+  changed their meaning (docs/agent-first-run.json), so Bangla always uses templates.
 * ask_person: the graph stops here and is saved. It goes on only when a person decides.
 """
 from __future__ import annotations
@@ -89,9 +91,10 @@ def numbers(text: str) -> set[str]:
     return {re.sub(r"\.0+$", "", n.replace(",", "").rstrip(".")).lstrip("0") or "0" for n in found}
 
 
-def known_numbers(state: State) -> set[str]:
-    """Every number on the bill or found by a tool. Money is stored in paisa and may be said in taka."""
+def known_numbers(state: State) -> tuple[set[str], set[str]]:
+    """Every number on the bill or found by a tool: (all of them, only the money)."""
     out: set[str] = set()
+    cash: set[str] = set()
 
     def walk(x: Any, name: str = ""):
         if isinstance(x, dict):
@@ -101,24 +104,30 @@ def known_numbers(state: State) -> set[str]:
             for v in x:
                 walk(v, name)
         elif isinstance(x, int) and name in ("price", "total", "at_risk", "extra", "lines_total", "expected", "actual"):
-            out.update(numbers(taka(x)))
+            cash.update(numbers(taka(x)))
         elif x is not None and not isinstance(x, bool):
             out.update(numbers(str(x)))
 
     bill = {k: v for k, v in state["bill"].items() if k not in ("answers", "names")}
     walk([bill, [s["result"] for s in state.get("seen", [])]])
-    return out
+    return out | cash, cash
 
 
 def wrong_words(state: State, message: str) -> str:
     """Why this message cannot be used, or an empty string."""
-    extra = numbers(message) - known_numbers(state)
+    known, cash = known_numbers(state)
+    extra = numbers(message) - known
     if extra:
         return f"numbers that are not in the records: {', '.join(sorted(extra))}"
     if state["bill"]["id"].lower() not in message.lower():
         return "the bill number is missing"
     if (state["lang"] == "bn") != bool(re.search("[\u0980-\u09ff]", message)):
         return "wrong language"
+    said_as_money = numbers(" ".join(re.findall(r"(?:৳|tk\.?|taka|bdt)\s*[\d,.]+|[\d,.]+\s*(?:৳|tk\b|taka|bdt)", message, re.I)))
+    if said_as_money - cash:
+        return f"a count was written as money: {', '.join(sorted(said_as_money - cash))}"
+    if re.search(r"\byou(?:'ve|’ve| have)?(?: already)? paid\b", message, re.I):
+        return "it says the supplier paid"
     if not 20 <= len(message) <= 700:
         return "too short or too long"
     if re.search(r"\[[^\]]+\]|\b(?:will|have) (?:pay|paid|approve)", message, re.I) and state["bill"]["paid_on"] is None:
@@ -162,13 +171,12 @@ def build(engine, model=None, saver=None):
     def write(state: State) -> dict:
         if not state["bill"]["result"]["findings"]:
             return {"message": "", "written_by": "none"}
-        if model:
-            language = "Bangla" if state["lang"] == "bn" else "English"
+        if model and state["lang"] == "en":
             try:
                 reply = model.chat([
-                    {"role": "system", "content": f"Rewrite this message to a supplier in friendly, simple {language}. "
+                    {"role": "system", "content": "Rewrite this message to a supplier in friendly, simple English. "
                      "Keep every number and the bill number exactly. Add no new facts, promises, names or greetings with blanks. "
-                     "At most 4 sentences. Reply with the message only."},
+                     "'We' is the buyer and 'you' is the supplier. At most 4 sentences. Reply with the message only."},
                     {"role": "user", "content": template(state["bill"], state["lang"])}])
                 return {"message": reply.get("content", "").strip(), "written_by": "model"}
             except Exception:  # noqa: BLE001

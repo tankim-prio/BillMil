@@ -75,3 +75,29 @@ def test_rules_give_the_same_answer():
         assert [f["code"] for f in got["findings"]] == [f.code for f in want.findings]
         seen |= {f.code for f in want.findings}
     assert len(seen) >= 7  # the random cases really cover the rules
+
+
+def test_questions_get_the_same_answer():
+    from billmil.ask import understand
+    from scripts.build_demo import build
+
+    root = DEMO.parent
+    asked = [q["q"] for q in json.loads((root / "eval" / "questions.json").read_text(encoding="utf-8"))]
+    asked += ["Pay padma?", "পদ্মার বিল আটকে আছে কেন", "returned items", "xyz", "late late late", "ছবি রাখতে হবে?"]
+    data = build()
+    js = node("const A=require('./ask.js');const d=JSON.parse(require('fs').readFileSync(0));"
+              "console.log(JSON.stringify(d.q.map(q=>A.understand(q,d.data))))", {"q": asked, "data": data})
+    assert js == [understand(q, data["names"]["suppliers"]) for q in asked]
+
+
+def test_names_and_orders_link_the_same_way():
+    from billmil.link import closest, find_order
+    from scripts.build_demo import build
+
+    data = build()
+    items, ids = data["names"]["items"], [o["id"] for o in data["orders"]]
+    texts = ["Sewing thread", "সেলাই সুতা", "Shirt buttns", "শার্টের বোতাম", "Printer tone", "zzz", "", "paper", "LED"]
+    orders = ["PO-311", "P0-311", "9O-318", "po 296", "311", "999", ""]
+    js = node("const R=require('./rules.js');const d=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify("
+              "[d.t.map(x=>R.closest(x,d.items)),d.o.map(x=>R.findOrder(x,d.ids))]))", {"t": texts, "items": items, "o": orders, "ids": ids})
+    assert js == [[closest(x, items) for x in texts], [find_order(x, ids) for x in orders]]

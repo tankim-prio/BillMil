@@ -34,6 +34,29 @@ const Rules = (() => {
     }
     return result(findings);
   }
-  return { check };
+
+  /* From billmil/link.py: connects the words on a bill to the suppliers, items and orders we know. */
+  const key = (s) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+  function likeness(x, y) {
+    const a = key(x), b = key(y), la = [...a].length, lb = [...b].length;
+    if (!a || !b) return 0;
+    if (Math.min(la, lb) >= 4 && (a.includes(b) || b.includes(a))) return 0.9;
+    return 1 - (typeof Reader === 'undefined' ? require('./reader.js') : Reader).distance(a, b) / Math.max(la, lb);
+  }
+  function closest(text, names, least = 0.6) {
+    let best = null, score = least;
+    for (const [k, options] of Object.entries(names)) for (const name of options.slice(0, 2)) {
+      const s = likeness(text, name);
+      if (s > score || (s === score && best === null)) { best = k; score = s; }
+    }
+    return best;
+  }
+  function findOrder(text, ids) {
+    const wanted = normalNumber(text), exact = ids.find((o) => normalNumber(o) === wanted);
+    if (exact) return exact;
+    const digits = wanted.replace(/\D/g, ''), same = ids.filter((o) => digits && o.replace(/\D/g, '') === digits);
+    return same.length === 1 ? same[0] : null;
+  }
+  return { check, normalNumber, key, likeness, closest, findOrder };
 })();
 if (typeof module !== 'undefined') module.exports = Rules;

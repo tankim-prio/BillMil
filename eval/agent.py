@@ -38,7 +38,7 @@ def main():
             codes = [f["code"] for f in b["result"]["findings"]]
             if not codes or b["result"]["status"] == "needs_fix":
                 continue
-            for lang in ("en", "bn"):
+            for lang in ("en", "bn"):  # the model writes only English, but it chooses the tools for both
                 start = time.time()
                 r = c.post(f"/bills/{b['key']}/investigate?lang={lang}").json()
                 tools = [s["tool"] for s in r["seen"]]
@@ -49,10 +49,10 @@ def main():
                              "message": r["message"], "seconds": round(time.time() - start, 1)})
                 print(json.dumps(runs[-1], ensure_ascii=False), flush=True)
     share = lambda f, rs: f"{sum(map(f, rs))}/{len(rs)}"  # noqa: E731
-    lang = lambda x: [r for r in runs if r["lang"] == x]  # noqa: E731
     out = {"model": os.environ.get("MODEL_NAME", "qwen2.5:1.5b"), "runs": len(runs),
            "found_what_was_needed": share(lambda r: r["found_what_was_needed"], runs),
-           "model_message_accepted": {x: share(lambda r: r["written_by"] == "model", lang(x)) for x in ("en", "bn")},
+           "tools_used_on_average": round(statistics.mean(len(r["tools"]) for r in runs), 1),
+           "model_message_accepted": share(lambda r: r["written_by"] == "model", [r for r in runs if r["lang"] == "en"]),
            "median_seconds": statistics.median(r["seconds"] for r in runs), "details": runs}
     (ROOT / "eval" / "results" / "agent.json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 

@@ -1,0 +1,132 @@
+/* Reads your own photo or PDF inside the browser. The file is never uploaded.
+   The reading engine (about 8 MB) is fetched only when you use it. */
+'use strict';
+const Own = (() => {
+  const CDN = 'https://cdn.jsdelivr.net/npm/';
+  const PDF = `${CDN}pdfjs-dist@6.5.438/build/`;
+  const MOST_BYTES = 10_000_000, MOST_PAGES = 5;
+  let worker = null, progress = () => {};
+
+  const load = () => new Promise((done, fail) => {
+    if (window.Tesseract) { done(); return; }
+    const s = document.createElement('script');
+    s.src = `${CDN}tesseract.js@7.0.0/dist/tesseract.min.js`;
+    s.integrity = 'sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM'; s.crossOrigin = 'anonymous';
+    s.onload = done; s.onerror = () => fail(new Error('offline'));
+    document.head.append(s);
+  });
+  async function engine() {
+    if (!worker) {
+      await load();
+      worker = await window.Tesseract.createWorker(['eng', 'ben'], 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
+      await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
+    }
+    return worker;
+  }
+  /* image: anything that a canvas can draw */
+  async function readImage(image, width, height, top = 0) {
+    const scale = Math.min(Math.max(1, 1400 / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
+    const c = document.createElement('canvas');
+    c.width = Math.round(width * scale); c.height = Math.round(height * scale);
+    c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+    const { data } = await (await engine()).recognize(c, {}, { blocks: true, text: false });
+    return (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim())
+      .map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale + top, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale + top, confidence: w.confidence }));
+  }
+  async function readPdf(file) {
+    const pdfjs = await import(`${PDF}pdf.min.mjs`);
+    pdfjs.GlobalWorkerOptions.workerSrc = `${PDF}pdf.worker.min.mjs`;
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const words = [], pages = [];
+    let top = 0, picture = null;
+    for (let n = 1; n <= Math.min(pdf.numPages, MOST_PAGES); n += 1) {
+      const page = await pdf.getPage(n), size = page.getViewport({ scale: 1 });
+      for (const t of (await page.getTextContent()).items) {
+        const [, , , , x, y] = t.transform, letter = t.width / Math.max(t.str.length, 1);
+        for (const m of t.str.matchAll(/\S+/g)) words.push({ text: m[0], x0: x + m.index * letter, y0: size.height - y - t.height + top, x1: x + (m.index + m[0].length) * letter, y1: size.height - y + top, confidence: 100 });
+      }
+      top += size.height;
+      pages.push(page);
+    }
+    const draw = async (page) => {
+      const view = page.getViewport({ scale: 2.5 }), c = document.createElement('canvas');
+      c.width = view.width; c.height = view.height;
+      await page.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: view }).promise;
+      return c;
+    };
+    const first = await draw(pages[0]);
+    picture = first.toDataURL('image/jpeg', 0.8);
+    if (words.length >= 5) return { words, picture };
+    const seen = [];  // a scan: there is no text inside the PDF, so read the picture
+    let below = 0;
+    for (const page of pages) {
+      const c = page === pages[0] ? first : await draw(page);
+      seen.push(...await readImage(c, c.width, c.height, below));
+      below += c.height;
+    }
+    return { words: seen, picture };
+  }
+  const picture = async (file) => (await readPdf(file)).picture;
+  async function read(file, onProgress) {
+    progress = onProgress;
+    if (file.size > MOST_BYTES) throw new Error('large');
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return readPdf(file).catch((e) => { throw e.message === 'offline' ? e : new Error('file'); });
+    let image;
+    try { image = await createImageBitmap(file); } catch { throw new Error('file'); }
+    return { words: await readImage(image, image.width, image.height), picture: URL.createObjectURL(file) };
+  }
+
+  /* form: what the person sees and can correct. Money is typed in taka. */
+  const taka = (paisa) => (paisa === null ? '' : String(paisa / 100));
+  const paisa = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return String(s).trim() && Number.isFinite(n) ? Math.round(n * 100) : null; };
+  const count = (s) => { const n = Number(String(s).replace(/,/g, '')); return Number.isInteger(n) && n >= 0 && String(s).trim() ? n : null; };
+  function toForm(bill, data, lang) {
+    const known = Rules.closest(bill.supplier, data.names.suppliers), doubt = [...bill.doubt];
+    if (known && Rules.likeness(bill.supplier, data.names.suppliers[known][lang]) < 0.9) doubt.push('supplier');
+    let order = bill.order_no ? Rules.findOrder(bill.order_no, data.orders.map((o) => o.id)) : null;
+    if (!order) {  // suggest the only order of this supplier, and ask the person to look
+      const theirs = data.orders.filter((o) => o.supplier === known);
+      if (theirs.length === 1) order = theirs[0].id;
+      if (order || bill.order_no) doubt.push('order');
+    }
+    return {
+      supplier: known ? data.names.suppliers[known][lang] : bill.supplier, number: bill.bill_no, date: bill.date, total: taka(bill.total), order: order || 'own', doubt,
+      lines: bill.lines.map((x) => ({ item: x.item, quantity: String(x.quantity), price: taka(x.price), received: '', agreed: '', doubt: x.doubt })),
+    };
+  }
+  /* The order and the goods for this bill: ours if the order is known, otherwise what the person typed. */
+  function match(form, data) {
+    const supplier = Rules.closest(form.supplier, data.names.suppliers) || form.supplier.trim();
+    const known = data.orders.find((o) => o.id === form.order);
+    const names = known ? Object.fromEntries(known.lines.map((x) => [x.item, data.names.items[x.item] || [x.item]])) : data.names.items;
+    const items = form.lines.map((x) => Rules.closest(x.item, names, known ? 0.45 : 0.6) || x.item.trim());
+    if (known) return { supplier, items, order: known, receipts: data.receipts.filter((r) => r.order_id === known.id) };
+    if (form.order === 'none') return { supplier, items, order: null, receipts: [] };
+    const goods = form.lines.map((x, i) => ({ item: items[i], quantity: count(x.received) || 0 }));
+    return { supplier, items, order: { id: 'own', supplier, lines: form.lines.map((x, i) => ({ item: items[i], quantity: count(x.received) || 0, price: paisa(x.agreed) })) }, receipts: goods.some((x) => x.quantity) ? [{ order_id: 'own', lines: goods }] : [] };
+  }
+  /* The names of the fields that still need a value. */
+  function missing(form) {
+    const out = ['supplier', 'number', 'date'].filter((k) => !String(form[k]).trim());
+    if (!paisa(form.total)) out.push('total');
+    form.lines.forEach((x, i) => {
+      if (!x.item.trim()) out.push(`item-${i}`);
+      if (!count(x.quantity)) out.push(`quantity-${i}`);
+      if (paisa(x.price) === null) out.push(`price-${i}`);
+      if (form.order === 'own') { if (count(x.received) === null) out.push(`received-${i}`); if (paisa(x.agreed) === null) out.push(`agreed-${i}`); }
+    });
+    if (!form.lines.length) out.push('lines');
+    return out;
+  }
+  function toBill(form, data) {
+    const m = match(form, data);
+    const bill = { id: form.number.trim(), supplier: m.supplier, order_id: m.order && m.order.id, date: form.date, total: paisa(form.total), lines: form.lines.map((x, i) => ({ item: m.items[i], quantity: count(x.quantity), price: paisa(x.price) })) };
+    const result = Rules.check(bill, m.order ? [m.order] : [], m.receipts, data.paid);
+    result.lines_total = bill.lines.reduce((n, x) => n + x.quantity * x.price, 0);
+    const came = (item) => m.receipts.flatMap((r) => r.lines).filter((x) => x.item === item).reduce((n, x) => n + x.quantity, 0);
+    const ordered = (item) => ((m.order && m.order.lines.find((x) => x.item === item)) || { quantity: 0 }).quantity;
+    const paid = data.paid.find((p) => p.supplier === bill.supplier && Rules.normalNumber(p.id) === Rules.normalNumber(bill.id));
+    return { ...bill, key: `own-${bill.id.replace(/[^\p{L}\p{N}-]/gu, '')}`, due: null, paid_on: paid ? paid.paid_on : null, answers: {}, result, lines: bill.lines.map((x) => ({ item: x.item, ordered: form.order === 'own' ? null : ordered(x.item), received: came(x.item), billed: x.quantity, price: x.price })) };
+  }
+  return { read, picture, toForm, match, missing, toBill, taka, paisa };
+})();

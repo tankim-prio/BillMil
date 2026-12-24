@@ -41,7 +41,7 @@ const Reader = (() => {
   }
   function withoutSign(v) {
     const d = String(Math.floor(v / 100));
-    return d.length > 1 && '68'.includes(d[0]) && d[1] !== '0' ? Number(d.slice(1)) * 100 + (v % 100) : null;
+    return d.length > 1 && '568'.includes(d[0]) && d[1] !== '0' ? Number(d.slice(1)) * 100 + (v % 100) : null;
   }
   function choices(text) {
     const found = [money(text)];
@@ -195,6 +195,6 @@ const Reader = (() => {
     if (bill.total === null || bill.total !== bill.lines.reduce((n, x) => n + x.amount, 0)) bill.doubt.push('total');
     return bill;
   }
-  return { parse, money };
+  return { parse, money, distance };
 })();
 if (typeof module !== 'undefined') module.exports = Reader;
