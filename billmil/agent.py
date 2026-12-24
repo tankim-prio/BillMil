@@ -87,7 +87,8 @@ def template(bill: dict, lang: str) -> str:
 
 
 def numbers(text: str) -> set[str]:
-    found = re.findall(r"\d[\d,]*(?:\.\d+)?", text.translate(DIGITS))
+    """All numbers in a text. The 4 in "A4 paper" is part of a name, so it does not count."""
+    found = re.findall(r"(?<![^\W\d_])(?<!\d)\d[\d,]*(?:\.\d+)?", text.translate(DIGITS))
     return {re.sub(r"\.0+$", "", n.replace(",", "").rstrip(".")).lstrip("0") or "0" for n in found}
 
 

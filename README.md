@@ -58,7 +58,17 @@ flowchart LR
 
 Test programs write every number below into [`eval/results`](eval/results). The demo shows the same files.
 
-<!-- model -->
+**Reading a photo.** 150 made-up photos, with layouts, suppliers and items that were not used in training:
+
+| Method | English: fields right (F1) | English: whole bill right | Bangla: fields right (F1) | Bangla: whole bill right |
+| --- | --- | --- | --- | --- |
+| Rules | 0.95 | 70% | 0.64 | 12% |
+| Model, last layer only | 0.62 | 0% | 0.44 | 0% |
+| Model with LoRA | 0.83 | 43% | 0.53 | 5% |
+
+The rules win on new layouts, so BillMil uses the rules. Every wrong bill was marked for a person to look at (93 of 93 for the rules).
+
+LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.83 to 0.94 while training 301,834 of 118 million numbers. The saved part is 0.6 MB. The model learned the three training layouts too closely, so more layouts are the next thing to try.
 
 **The agent.** I ran Qwen 2.5 (3B) on five problem bills in two languages. In the [first run](docs/agent-first-run.json) all numbers were right, but some meanings were not. It turned "120 pieces" into "120 taka" in Bangla, and told a supplier "you've already paid". After that I added two checks and stopped using the model for Bangla. <!-- agent -->
 
