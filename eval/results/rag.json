@@ -1,102 +1,220 @@
 {
  "embedder": "bge-m3",
- "vectors": 31,
- "limit": 0.6,
- "meaning_only_new": 26,
  "tuned": {
   "questions": 73,
-  "right": 73,
-  "wrong": []
+  "right": 71,
+  "wrong": [
+   "কোন বিলের টাকা দিতে পারি?",
+   "what is the best phone to pay with"
+  ]
+ },
+ "tuned_later": {
+  "questions": 40,
+  "right": 37,
+  "wrong": [
+   "কোন বিলগুলো ঠিক আছে?",
+   "যমুনা ট্রান্সপোর্ট কত পায়?",
+   "We got 80 of 100 pieces, how much do we pay?"
+  ]
  },
  "new": {
-  "questions": 40,
-  "right": 31,
+  "questions": 71,
+  "right": 60,
   "wrong": [
-   "What must be paid before next Thursday?",
-   "৬০ হাজার টাকার বিলে কার সই লাগে?",
-   "Can we pay before delivery?",
-   "বিল পাওয়ার কত দিনের মধ্যে টাকা দিতে হয়?",
-   "মাল খারাপ এলে কী করব?",
-   "The vendor increased the rate after we ordered",
-   "We got 80 of 100 pieces, how much do we pay?",
-   "ব্যাংকের তথ্য পাল্টাতে বলেছে, কী করণীয়?",
-   "আমার বেতন কবে পাব?"
+   "Bills with a date that is close",
+   "What have we already settled?",
+   "পরিশোধ করা বিলগুলো দেখাও",
+   "What are our usual payment terms?",
+   "They charge more than we agreed, what now?",
+   "Ten boxes never came, do we pay the full bill?",
+   "সব মাল না এলে বিলের কী হবে?",
+   "সময়মতো মাল না দিলে কি টাকা কম দেওয়া যায়?",
+   "What is the salary of the manager?",
+   "বাসের ভাড়া কত?",
+   "পাসপোর্ট করতে কী লাগে?"
   ]
  },
- "written": {
-  "accepted": "2/8",
-  "answers": [
-   {
-    "question": "Is my signature enough for 75,000 taka?",
-    "right_rule": 1,
-    "found": [
-     1
-    ],
-    "answer": null,
-    "why_not": "the answer uses words that are not in the rule"
-   },
-   {
-    "question": "Can we pay before delivery?",
-    "right_rule": 2,
-    "found": [
-     8,
-     2
-    ],
-    "answer": null,
-    "why_not": "the model found no answer in the rule"
-   },
-   {
-    "question": "Some cartons arrived torn, what is the process?",
-    "right_rule": 3,
-    "found": [
-     3,
-     5
-    ],
-    "answer": "Damaged goods must be returned within 7 days by the customer, who should tell the supplier in writing and keep a photo. [3]",
-    "why_not": ""
-   },
-   {
-    "question": "The vendor increased the rate after we ordered",
-    "right_rule": 4,
-    "found": [],
-    "answer": null,
-    "why_not": ""
-   },
-   {
-    "question": "We got 80 of 100 pieces, how much do we pay?",
-    "right_rule": 5,
-    "found": [],
-    "answer": null,
-    "why_not": ""
-   },
-   {
-    "question": "Onboarding a new vendor, what documents?",
-    "right_rule": 6,
-    "found": [
-     6
-    ],
-    "answer": null,
-    "why_not": "the answer uses words that are not in the rule"
-   },
-   {
-    "question": "I got an email with a different account number for payment",
-    "right_rule": 7,
-    "found": [
-     7
-    ],
-    "answer": null,
-    "why_not": "the model found no answer in the rule"
-   },
-   {
-    "question": "Do we get a discount if the shipment is late?",
-    "right_rule": 8,
-    "found": [
-     8,
-     2
-    ],
-    "answer": "Yes, if the shipment is more than 10 days late, we may get a discount of 2 percent. [8]",
-    "why_not": ""
-   }
-  ]
- }
+ "picked_right": "20/24",
+ "median_seconds": 1.9,
+ "picked": [
+  {
+   "question": "Who has to sign off a 2 lakh bill?",
+   "picked": [
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "Can the manager alone clear 40,000?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": false
+  },
+  {
+   "question": "এক লাখ টাকার বিল কে পাস করবে?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "ম্যানেজার একা কত টাকা পর্যন্ত ছাড়তে পারেন?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": false
+  },
+  {
+   "question": "Supplier wants an advance, is that allowed?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": false
+  },
+  {
+   "question": "What are our usual payment terms?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "মাল হাতে পাওয়ার আগে টাকা চাইছে, দেব?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": false
+  },
+  {
+   "question": "আমরা সাধারণত কত দিনে টাকা শোধ করি?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "The fabric came with stains, can we send it back?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "How many days do we have to return bad items?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "ছেঁড়া কাপড় এসেছে, ফেরত দেব কীভাবে?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "খারাপ মালের ছবি রাখা কি দরকার?",
+   "picked": [
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "They charge more than we agreed, what now?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "Is a new order needed if the rate rises?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "ঠিক করা দামের চেয়ে বেশি লিখেছে, কী করণীয়?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "দর বাড়লে কি আবার অর্ডার করতে হবে?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "Ten boxes never came, do we pay the full bill?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "The delivery was incomplete",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "২০টা কম দিয়েছে, টাকা কীভাবে হিসাব হবে?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "সব মাল না এলে বিলের কী হবে?",
+   "picked": [
+    1,
+    2
+   ],
+   "right": true
+  },
+  {
+   "question": "Someone called and gave new bKash and bank numbers for a supplier",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "How do I verify changed bank details?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "ফোনে বলল টাকা অন্য অ্যাকাউন্টে পাঠাতে, কী করব?",
+   "picked": [
+    1
+   ],
+   "right": true
+  },
+  {
+   "question": "সাপ্লায়ারের নতুন ব্যাংক নম্বর কি সত্যি, কীভাবে বুঝব?",
+   "picked": [
+    1
+   ],
+   "right": true
+  }
+ ]
 }

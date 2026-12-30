@@ -179,7 +179,7 @@ const TEXT = {
   stage: ['Step', 'ধাপ'], does: ['What it does', 'কী করে'], built: ['Built with', 'যা দিয়ে তৈরি'], ready: ['Where', 'কোথায়'],
   where: [['This page', 'এই পেজ'], ['With Docker', 'Docker-এ'], ['In the code', 'কোডে']],
   stages: [
-    ['ai', ['Read', 'পড়া'], ['Turns a photo or PDF into words', 'ছবি বা PDF থেকে লেখা বের করে'], 'Tesseract OCR', 0],
+    ['ai', ['Read', 'পড়া'], ['Cleans up a photo, reads it and looks at every number twice', 'ছবি পরিষ্কার করে পড়ে, প্রতিটা সংখ্যা দুবার দেখে'], 'Tesseract OCR', 0],
     ['code', ['Understand', 'বোঝা'], ['Finds the supplier, items, quantities and prices', 'সাপ্লায়ার, পণ্য, পরিমাণ ও দাম খোঁজে'], ['Rules, checked by arithmetic', 'নিয়ম, অঙ্ক দিয়ে মেলানো'], 0],
     ['ai', ['Trained model', 'শেখানো মডেল'], ['Does the same job a second way. Compared below', 'একই কাজ অন্যভাবে করে। তুলনা নিচে'], 'PyTorch, LoRA', 2],
     ['code', ['Compare', 'মেলানো'], ['Checks the bill against the order, goods received and past bills', 'অর্ডার, পাওয়া মাল ও আগের বিলের সাথে মেলায়'], 'Python', 0],
