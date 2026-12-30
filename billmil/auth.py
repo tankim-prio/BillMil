@@ -41,6 +41,14 @@ def must_wait(username: str) -> bool:
     return len(_wrong[username]) >= MOST_TRIES
 
 
+def check(user: db.UserRow, password: str) -> bool:
+    """Right password? A wrong one counts towards the limit."""
+    if right_password(password, user.password):
+        return True
+    _wrong.setdefault(user.username, []).append(time.monotonic())
+    return False
+
+
 def sign_in(s: Session, username: str, password: str) -> str | None:
     """A new session token, or None. An unknown name takes as long as a wrong password."""
     user = s.scalar(select(db.UserRow).where(db.UserRow.username == username, db.UserRow.active))
@@ -67,6 +75,13 @@ def who(s: Session, token: str | None) -> db.UserRow | None:
         return None
     user = s.get(db.UserRow, row.user_id)
     return user if user and user.active else None
+
+
+def set_password(s: Session, user: db.UserRow, password: str, keep: str | None = None) -> None:
+    """Changes a password and signs the person out everywhere else."""
+    user.password = hash_password(password)
+    gone = delete(db.SessionRow).where(db.SessionRow.user_id == user.id)
+    s.execute(gone.where(db.SessionRow.token != _hash(keep)) if keep else gone)
 
 
 def sign_out(s: Session, token: str | None) -> None:

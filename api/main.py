@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from billmil import agent, approval, ask, auth, db, link, llm, rag
 from billmil.matching import normal_number
+from billmil.models import count
 from billmil.view import bill_json, number, paisa
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,6 +108,19 @@ class SetupIn(BaseModel):
     password: Password
 
 
+class NewPassword(BaseModel):
+    old: str = Field(max_length=200)
+    new: Password
+
+
+class GivenPassword(BaseModel):
+    password: Password
+
+
+class Reason(BaseModel):
+    note: Annotated[str, Field(min_length=5, max_length=500, pattern=r"\S")]
+
+
 class Me(BaseModel):
     id: int
     name: str
@@ -179,7 +193,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
 
     def get(s: Session, key: int) -> db.BillRow:
         row = s.get(db.BillRow, key)
-        if not row:
+        if not row or row.removed:
             raise HTTPException(404, "No such bill")
         return row
 
@@ -191,7 +205,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
         out = bill_json(db.to_bill(row), orders, receipts, paid, approved=approved, waiting=waiting, today=date.today(), key=row.key,
                         due=row.due.isoformat() if row.due else None, sample=row.sample, decision=db.state(row),
                         signed=[d.by for d in row.decisions[-len(approval.signers(steps)):]] if approval.signers(steps) else [],
-                        why_not=approval.why_not(Decimal(row.total), steps, user.id, user.role, row.added_by) if user else "")
+                        why_not=approval.why_not(db.covered(s, row), steps, user.id, user.role, db.authors(row)) if user else "")
         return {**out, "paid_on": row.paid_on.isoformat()} if row.paid_on else out
 
     def thread(row: db.BillRow, shown: dict, lang: str) -> dict:
@@ -270,6 +284,28 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
             s.add(db.UserRow(username=new.username, name=new.name.strip(), role=new.role, password=auth.hash_password(new.password)))
         return users(user)
 
+    @app.post("/me/password")
+    def change_password(new: NewPassword, user: User, billmil: Annotated[str | None, Cookie()] = None):
+        with Session(engine) as s, s.begin():
+            row = s.get(db.UserRow, user.id)
+            if auth.must_wait(row.username):
+                raise HTTPException(429, "Too many tries. Wait a minute")
+            if not auth.check(row, new.old):
+                raise HTTPException(409, "The old password is wrong")
+            auth.set_password(s, row, new.new, keep=billmil)
+        return {"ok": True}
+
+    @app.post("/users/{key}/password")
+    def reset_password(key: int, new: GivenPassword, user: User):
+        """The director gives a new password to someone who forgot it."""
+        need(user, "director")
+        with Session(engine) as s, s.begin():
+            row = s.get(db.UserRow, key)
+            if not row or key == user.id:
+                raise HTTPException(409, "Use your own password form")
+            auth.set_password(s, row, new.password)
+        return users(user)
+
     @app.post("/users/{key}/{state}")
     def switch_user(key: int, state: Literal["on", "off"], user: User):
         need(user, "director")
@@ -287,7 +323,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
     @app.get("/bills")
     def bills(user: User):
         with Session(engine) as s:
-            return [show(s, b, user) for b in s.scalars(select(db.BillRow).where(db.BillRow.paid_on.is_(None)).order_by(db.BillRow.key))]
+            return [show(s, b, user) for b in s.scalars(select(db.BillRow).where(db.BillRow.paid_on.is_(None), ~db.BillRow.removed).order_by(db.BillRow.key))]
 
     @app.get("/bills/{key}")
     def bill(key: int, user: User):
@@ -327,6 +363,48 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
             s.add(row)
             s.flush()
             return show(s, row, user)
+
+    def changeable(s: Session, key: int) -> db.BillRow:
+        lock(s, get(s, key).supplier)
+        row = get(s, key)
+        s.refresh(row)
+        if row.paid_on or db.state(row) in ("yes", "half"):
+            raise HTTPException(409, "Undo the approval first")
+        return row
+
+    @app.put("/bills/{key}")
+    def change(key: int, new: BillIn, user: User):
+        """Corrects a bill that was typed wrong. The old values stay in the record."""
+        if not normal_number(new.number):
+            raise HTTPException(422, "The bill number needs a letter or a digit")
+        with Session(engine) as s, s.begin():
+            row = changeable(s, key)
+            if not s.get(db.SupplierRow, new.supplier):
+                raise HTTPException(409, "Unknown supplier")
+            say = lambda: {"number": row.number, "supplier": row.supplier, "order": row.order_id, "date": str(row.billed_on),  # noqa: E731
+                           "total": f"{row.total:.2f}", "VAT": f"{row.tax:.2f}", "discount": f"{row.discount:.2f}",
+                           "items": ", ".join(f"{x.item} {count(x.quantity)} x {x.price:.2f}" for x in row.lines)}
+            before = say()
+            for name in ("supplier", "order_id", "billed_on", "due", "total", "tax", "discount"):
+                if name != "due" or new.due:
+                    setattr(row, name, getattr(new, name))
+            row.number, row.unclear = new.number.strip(), {}
+            row.lines = [db.BillLine(item=item_key(s, x.item), quantity=x.quantity, price=x.price) for x in new.lines]
+            s.flush()
+            note = "; ".join(f"{k}: {before[k]} -> {v}" for k, v in say().items() if v != before[k])
+            if note:
+                s.add(db.DecisionRow(bill_key=key, action="edit", note=note[:500], by=user.name, user_id=user.id, role=user.role))
+            s.flush()
+            s.refresh(row)
+            return show(s, row, user)
+
+    @app.post("/bills/{key}/remove")
+    def remove(key: int, why: Reason, user: User):
+        """Takes a bill off the list. It stays in the database with the reason."""
+        with Session(engine) as s, s.begin():
+            changeable(s, key).removed = True
+            s.add(db.DecisionRow(bill_key=key, action="remove", note=why.note.strip(), by=user.name, user_id=user.id, role=user.role))
+        return {"ok": True}
 
     @app.patch("/bills/{key}/fields")
     def confirm(key: int, answer: Answer, user: User):
@@ -379,7 +457,8 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
                     raise HTTPException(409, "changed")
                 if shown["result"]["status"] != "ready" and len(d.note.strip()) < 5:
                     raise HTTPException(422, "Say why you approve a bill that has a problem")
-            done = {"action": d.action, "note": d.note.strip(), "by": user.name, "user_id": user.id, "role": user.role}
+            done = {"action": d.action, "note": d.note.strip(), "by": user.name, "user_id": user.id, "role": user.role,
+                    "amount": float(db.covered(s, row)) if d.action == "yes" else 0}
             for lang in ("en", "bn"):  # continue the agent if it is waiting for this answer
                 where = thread(row, shown, lang)
                 if app.state.graph.get_state(where).next:
@@ -445,6 +524,14 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
                 raise HTTPException(422, "Goods cannot arrive in the future")
             if any(x.item not in {o.item for o in order.lines} for x in new.lines):
                 raise HTTPException(422, "This item is not on the order")
+            came = {}
+            for r in s.scalars(select(db.ReceiptRow).where(db.ReceiptRow.order_id == order.id)):
+                for x in r.lines:
+                    came[x.item] = came.get(x.item, 0) + x.quantity
+            for x in new.lines:
+                came[x.item] = came.get(x.item, 0) + x.quantity
+            if over := [o.item for o in order.lines if came.get(o.item, 0) > o.quantity]:
+                raise HTTPException(409, f"More than ordered: {', '.join(over)}")
             s.add(db.ReceiptRow(order_id=order.id, received_on=new.received_on, by=user.name,
                                 lines=[db.ReceiptLine(item=x.item, quantity=x.quantity) for x in new.lines]))
         return {"ok": True}

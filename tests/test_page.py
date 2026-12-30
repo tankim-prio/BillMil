@@ -127,6 +127,22 @@ def test_own_photo_twice(open_page, demo):
     assert verdict(page) == "Do not pay: this bill is already in the list"
 
 
+def test_correct_and_remove_an_own_bill(open_page, demo):
+    page = open_page(demo)
+    read_sample(page, "English bill")
+    page.click("text=Check this bill")
+    page.click("text=Correct this bill")
+    page.fill("[data-f=price-0]", "85")
+    page.fill("[data-f=total]", "10500")
+    page.click("text=Save and check again")
+    assert verdict(page) == "Safe to pay: ৳10,500"
+    page.click("text=Take off the list")
+    page.fill("#note", "typed twice")
+    page.press("#note", "Enter")
+    page.wait_for_selector("h1:has-text('need')")
+    assert page.locator("tbody th", has_text="Padma").count() == 1
+
+
 def test_bangla_photo_on_its_side(open_page, demo, tmp_path):
     from PIL import Image
 
@@ -149,7 +165,7 @@ def test_large_own_bill_with_vat_needs_two(open_page, demo):
     page.click("text=Check this bill")
     assert verdict(page) == "Safe to pay: ৳105,851.75"
     page.click("text=Approve payment")
-    assert "needs two people" in page.inner_text(".done")
+    assert "two people must approve" in page.inner_text(".done")
     page.click("text=Approve as the finance director")
     assert "Approved" in page.inner_text(".done") and "two people" not in page.inner_text(".done")
 
@@ -234,6 +250,16 @@ def test_office_day(open_page, server):
     page.click("text=Mark as paid")
     page.wait_for_selector("h1:has-text('need')")
     assert "Karnaphuli" not in page.inner_text("table")
+    page.click("nav >> text=Records")
+    page.fill("[data-g='mine.old']", word)
+    page.fill("[data-g='mine.new']", word + "2")
+    page.click("#mine button.main")
+    page.wait_for_selector("#mine .good")
+    page.click("nav >> text=Check")
+    page.click("text=Correct this bill")
+    page.fill("[data-f=number]", "PT-1042B")
+    page.click("text=Save and check again")
+    page.wait_for_selector(".paper >> text=PT-1042B")
     page.click("#me button")
     page.wait_for_selector("[data-g='login.username']")
     page.fill("[data-g='login.username']", "mita")

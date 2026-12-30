@@ -3,7 +3,7 @@
 const Office = (() => {
   const blank = () => ({
     login: { username: '', password: '' }, setup: { name: '', username: '', password: '' }, person: { name: '', username: '', role: 'clerk', password: '' },
-    supplier: { name: '', name_bn: '', place: '' }, order: { id: '', supplier: '', lines: [{}] }, receipt: { order_id: '', received_on: now(), lines: {} },
+    mine: { old: '', new: '' }, given: { id: '', password: '' }, supplier: { name: '', name_bn: '', place: '' }, order: { id: '', supplier: '', lines: [{}] }, receipt: { order_id: '', received_on: now(), lines: {} },
   });
   let form = null, people = null, saved = '';
   const W = () => TEXT.office;
@@ -35,13 +35,15 @@ const Office = (() => {
 ${card('receipt', W().goods, label(TEXT.order, pick('receipt.order_id', DATA.orders.map((x) => [x.id, `${x.id}, ${DATA.names.suppliers[x.supplier][L()]}`]), r.order_id)) + label(W().day, text('receipt.received_on', r.received_on, 'type="date" required')) + came, W().save)}
 ${boss ? card('order', W().order, label(W().orderNo, text('order.id', o.id, 'required maxlength="40"')) + label(TEXT.supplier, pick('order.supplier', suppliers, o.supplier)) + `</div><div>${lines}<button type="button" class="link" data-do="orderLine">${t(TEXT.addLine)}</button>`, W().save)
     + card('supplier', W().supplier, label(W().nameEn, text('supplier.name', form.supplier.name, 'required maxlength="120"')) + label(W().nameBn, text('supplier.name_bn', form.supplier.name_bn, 'maxlength="120"')) + label(W().place, text('supplier.place', form.supplier.place, 'maxlength="120"')), W().save) : `<p class="note">${t(W().clerk)}</p>`}
-${DATA.me.role === 'director' ? staff() : ''}`;
+${DATA.me.role === 'director' ? staff() : ''}
+${card('mine', W().myPassword, secret('mine.old', W().oldPassword, 'old') + secret('mine.new', W().newPassword, 'new'), W().save)}`;
   }
   function staff() {
     if (!people) { api('users').then((x) => { people = x; draw(); }).catch(() => {}); return ''; }
     const p = form.person, roles = ['clerk', 'manager', 'director'].map((x) => [x, TEXT.roles[x][L()]]);
     return `<section class="card pad"><h2>${t(W().people)}</h2><p class="small">${t(W().rules)}</p><table class="tight"><tbody>${people.map((x) => `<tr><th scope="row">${esc(x.name)}</th><td>${esc(x.username)}</td><td>${t(TEXT.roles[x.role])}</td><td class="n">${x.name === DATA.me.name ? '' : `<button type="button" class="link" data-do="person" data-v="${x.id}/${x.active ? 'off' : 'on'}">${t(x.active ? W().off : W().on)}</button>`}</td></tr>`).join('')}</tbody></table></section>
-${card('person', W().addPerson, label(W().name, text('person.name', p.name, 'required')) + label(W().username, text('person.username', p.username, 'required pattern="[a-z0-9._\\-]{2,40}" autocapitalize="none" autocomplete="off"')) + label(W().role, pick('person.role', roles, p.role)) + secret('person.password', W().password, 'new'), W().create)}`;
+${card('person', W().addPerson, label(W().name, text('person.name', p.name, 'required')) + label(W().username, text('person.username', p.username, 'required pattern="[a-z0-9._\\-]{2,40}" autocapitalize="none" autocomplete="off"')) + label(W().role, pick('person.role', roles, p.role)) + secret('person.password', W().password, 'new'), W().create)}
+${people.length > 1 ? card('given', W().given, label(W().name, pick('given.id', people.filter((x) => x.name !== DATA.me.name).map((x) => [String(x.id), x.name]), form.given.id)) + secret('given.password', W().newPassword, 'new'), W().save) : ''}`;
   }
 
   function type(el) {
@@ -55,6 +57,7 @@ ${card('person', W().addPerson, label(W().name, text('person.name', p.name, 'req
   const number = (s) => String(s ?? '').replace(/,/g, '').trim();
   const SEND = {
     login: () => api('login', 'POST', form.login), setup: () => api('setup', 'POST', form.setup), supplier: () => api('suppliers', 'POST', form.supplier),
+    mine: () => api('me/password', 'POST', form.mine), given: async () => { people = await api(`users/${form.given.id}/password`, 'POST', { password: form.given.password }); },
     person: async () => { people = await api('users', 'POST', form.person); },
     order: () => api('orders', 'POST', { ...form.order, id: form.order.id.trim(), lines: form.order.lines.map((x) => ({ item: (x.item || '').trim(), quantity: number(x.quantity), price: number(x.price) })) }),
     receipt: () => api('receipts', 'POST', { ...form.receipt, lines: Object.entries(form.receipt.lines).filter(([, q]) => Number(number(q))).map(([item, q]) => ({ item, quantity: number(q) })) }),

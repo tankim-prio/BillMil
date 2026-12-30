@@ -122,9 +122,9 @@ def understand(question: str, names: dict[str, list[str]]) -> dict:
 # The only SQL that a question can run. Values are always bound, never pasted into the text.
 _SUPPLIER = "(CAST(:supplier AS VARCHAR) IS NULL OR supplier = :supplier)"
 SQL = {
-    "open": text(f"SELECT key FROM bills WHERE paid_on IS NULL AND {_SUPPLIER} ORDER BY due, key")
+    "open": text(f"SELECT key FROM bills WHERE paid_on IS NULL AND removed IS NOT TRUE AND {_SUPPLIER} ORDER BY due, key")
     .bindparams(bindparam("supplier", type_=String)),
-    "due": text("SELECT key FROM bills WHERE paid_on IS NULL AND due <= :until ORDER BY due, key")
+    "due": text("SELECT key FROM bills WHERE paid_on IS NULL AND removed IS NOT TRUE AND due <= :until ORDER BY due, key")
     .bindparams(bindparam("until", type_=Date)),
     "paid": text(f"SELECT key FROM bills WHERE paid_on IS NOT NULL AND {_SUPPLIER} ORDER BY paid_on DESC, key")
     .bindparams(bindparam("supplier", type_=String)),

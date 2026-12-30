@@ -98,7 +98,8 @@ class BillRow(Base):
     added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     unclear: Mapped[dict] = mapped_column(JSON, default=dict)
     sample: Mapped[str | None] = mapped_column(String(20))
-    lines: Mapped[list[BillLine]] = relationship(order_by="BillLine.id")
+    removed: Mapped[bool] = mapped_column(default=False)  # typed by mistake; kept, but no longer used
+    lines: Mapped[list[BillLine]] = relationship(order_by="BillLine.id", cascade="all, delete-orphan")
     decisions: Mapped[list[DecisionRow]] = relationship(order_by="DecisionRow.id")
 
 
@@ -117,11 +118,12 @@ class DecisionRow(Base):
     __tablename__ = "decisions"
     id: Mapped[int] = mapped_column(primary_key=True)
     bill_key: Mapped[int] = mapped_column(ForeignKey("bills.key"), index=True)
-    action: Mapped[str] = mapped_column(String(20))  # yes | back | reject | later | undo | paid
+    action: Mapped[str] = mapped_column(String(20))  # yes | back | reject | later | undo | edit | remove | paid
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     role: Mapped[str] = mapped_column(String(10))
     by: Mapped[str] = mapped_column(String(80))
     note: Mapped[str] = mapped_column(String(500), default="")
+    amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0"))  # what this approval covers, see approval.py
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
@@ -153,7 +155,7 @@ def connect(url: str | None = None):
 def set_up(engine) -> None:
     """Creates the tables, and adds the sample data to an empty database."""
     Base.metadata.create_all(engine)
-    if "tax" not in {c["name"] for c in inspect(engine).get_columns("bills")}:
+    if "removed" not in {c["name"] for c in inspect(engine).get_columns("bills")}:
         raise RuntimeError("This database is from an older version. Remove it with: docker compose down -v")
     with Session(engine) as s, s.begin():
         if s.scalar(select(SupplierRow).limit(1)):
@@ -203,7 +205,7 @@ def paid_bills(s: Session, supplier: str) -> list[tuple[Bill, str]]:
 
 
 def steps(b: BillRow) -> list[approval.Step]:
-    return [approval.Step(d.action, d.user_id, d.role) for d in b.decisions if d.action != "paid"]
+    return [approval.Step(d.action, d.user_id, d.role, Decimal(d.amount or 0)) for d in b.decisions if d.action != "paid"]
 
 
 def state(b: BillRow) -> str | None:
@@ -213,7 +215,7 @@ def state(b: BillRow) -> str | None:
 def other_bills(s: Session, bill: BillRow) -> tuple[list[Bill], list[Bill]]:
     """Unpaid bills of the same supplier: (approved ones, earlier ones that still wait)."""
     approved, waiting = [], []
-    for b in s.scalars(select(BillRow).where(BillRow.supplier == bill.supplier, BillRow.paid_on.is_(None),
+    for b in s.scalars(select(BillRow).where(BillRow.supplier == bill.supplier, BillRow.paid_on.is_(None), ~BillRow.removed,
                                              BillRow.key != bill.key).order_by(BillRow.key)):
         now = state(b)
         if now in ("yes", "half"):
@@ -221,3 +223,22 @@ def other_bills(s: Session, bill: BillRow) -> tuple[list[Bill], list[Bill]]:
         elif now not in ("reject", "back") and b.key < bill.key:
             waiting.append(to_bill(b))
     return approved, waiting
+
+
+def authors(b: BillRow) -> set[int]:
+    """Everyone who typed or changed this bill."""
+    return {u for u in (b.added_by, *(d.user_id for d in b.decisions if d.action == "edit")) if u is not None}
+
+
+def covered(s: Session, bill: BillRow) -> Decimal:
+    """This bill plus the approved and paid bills for the same order.
+
+    Bills without an order count together when they are at most 30 days apart.
+    """
+    amount = Decimal(bill.total)
+    for b in s.scalars(select(BillRow).where(BillRow.supplier == bill.supplier, BillRow.key != bill.key, ~BillRow.removed)):
+        if b.order_id != bill.order_id or (not bill.order_id and abs((b.billed_on - bill.billed_on).days) > 30):
+            continue
+        if b.paid_on or state(b) in ("yes", "half"):
+            amount += Decimal(b.total)
+    return amount

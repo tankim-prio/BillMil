@@ -37,7 +37,7 @@ function result(b) {
 const paidOn = (b) => b.paid_on || (DATA.paid.find((p) => p.supplier === b.supplier && Rules.normalNumber(p.id) === Rules.normalNumber(b.id)) || {}).paid_on;
 const lines = (b) => b.lines.map((x) => (state.answer[b.key] ? { ...x, billed: Number(state.answer[b.key]) } : x));
 /* kind: which words to use for a result */
-const KIND = [['duplicate', 'duplicate'], ['repeat', 'repeat'], ['total_mismatch', 'mismatch'], ['high_tax', 'tax'], ['future_date', 'future'], ['over_quantity', 'over'], ['over_price', 'price'], ['not_on_order', 'notOrdered'], ['possible_duplicate', 'maybe'], ['no_order', 'noOrder'], ['not_received', 'wait']];
+const KIND = [['duplicate', 'duplicate'], ['repeat', 'repeat'], ['total_mismatch', 'mismatch'], ['high_tax', 'tax'], ['future_date', 'future'], ['over_quantity', 'over'], ['over_order', 'order'], ['over_price', 'price'], ['not_on_order', 'notOrdered'], ['possible_duplicate', 'maybe'], ['no_order', 'noOrder'], ['not_received', 'wait']];
 function kind(b) {
   const r = result(b);
   if (r.status === 'ready') return 'ready';
@@ -104,12 +104,12 @@ function ownView() {
 ${own ? field(`received-${i}`, t(TEXT.received), x.received, false, 'inputmode="decimal"') + field(`agreed-${i}`, t(TEXT.agreed), x.agreed, false, 'inputmode="decimal"') : known ? `<span class="field"><span>${t(TEXT.received)}</span><b>${num(came(i))}</b></span><span class="field"><span>${t(TEXT.agreed)}</span><b>${agreed(i)}</b></span>` : ''}
 <button type="button" class="link" data-do="drop" data-v="${i}" aria-label="${t(TEXT.removeLine)} ${num(i + 1)}">${t(TEXT.remove)}</button></fieldset>`; };
   const d = new Set(f.doubt), orders = [...DATA.orders.map((x) => [x.id, x.id]), ...(DATA.server ? [] : [['own', TEXT.orderOwn[L()]]]), ['none', TEXT.orderNone[L()]]];
-  return `${top}${error}<p class="note">${t(f.doubt.length || f.lines.some((x) => x.doubt.length) ? TEXT.lookYellow : TEXT.lookAll)}</p>
-<div class="cols"><section class="paper"><img src="${o.picture}" alt="${t(TEXT.yourBill)}"></section>
+  return `${top}${error}<p class="note">${t(o.key ? TEXT.changeNote : f.doubt.length || f.lines.some((x) => x.doubt.length) ? TEXT.lookYellow : TEXT.lookAll)}</p>
+<div class="cols">${o.picture ? `<section class="paper"><img src="${o.picture}" alt="${t(TEXT.yourBill)}"></section>` : ''}
 <section class="answer"><div class="card pad form">${field('supplier', t(TEXT.supplier), f.supplier, d.has('supplier'))}${field('number', t(TEXT.billNo), f.number, d.has('bill_no'))}${field('date', t(TEXT.date), f.date, d.has('date'), 'type="date"')}${field('discount', `${t(TEXT.discount)} (৳)`, f.discount, d.has('total'), 'inputmode="decimal"')}${field('tax', `${t(TEXT.tax)} (৳)`, f.tax, d.has('total'), 'inputmode="decimal"')}${field('total', `${t(TEXT.total)} (৳)`, f.total, d.has('total'), 'inputmode="decimal"')}
 <label class="field${d.has('order') || d.has('order_no') ? ' look' : ''}"><span>${t(TEXT.order)}</span><select data-f="order">${orders.map(([v, words]) => `<option value="${esc(v)}"${v === f.order ? ' selected' : ''}>${esc(words)}</option>`).join('')}</select></label></div>
 <div class="card pad"><h2>${t(TEXT.items)}</h2>${own ? `<p class="small">${t(TEXT.ownOrderNote)}</p>` : ''}${f.lines.map(line).join('')}<button type="button" class="link" data-do="add">${t(TEXT.addLine)}</button></div>
-<div class="acts"><button type="button" class="main" data-do="checkOwn"${state.busy ? ' disabled' : ''}>${t(TEXT.checkBill)}</button></div></section></div>`;
+<div class="acts"><button type="button" class="main" data-do="checkOwn"${state.busy ? ' disabled' : ''}>${t(o.key ? TEXT.saveChange : TEXT.checkBill)}</button></div></section></div>`;
 }
 
 /* 12 blocks of 4 past weeks and the estimate, as one row of bars */
@@ -143,7 +143,7 @@ const VIEW = {
     const unclear = k === 'unclear';
     const wrong = (x, code) => result(b).findings.find((q) => q.item === x.item && q.code === code);
     const extra = (x) => result(b).findings.filter((q) => q.item === x.item).reduce((n, q) => n + q.extra, 0);
-    const mark = (x) => (unclear ? 'unclear' : wrong(x, 'over_quantity') ? 'over' : '');
+    const mark = (x) => (unclear ? 'unclear' : wrong(x, 'over_quantity') || wrong(x, 'over_order') ? 'over' : '');
     const billed = (x) => (unclear ? digits(`${f.a}/${f.b}?`) : num(x.billed));
     const samples = DATA.bills.filter((x) => x.sample).map((x) => `<button type="button" class="pick" data-do="open" data-v="${x.key}" aria-pressed="${x.key === b.key}">${t(TEXT.samples[x.sample])}</button>`).join('');
     const send = [['back', 'back'], ['yes', 'anyway']];
@@ -156,8 +156,9 @@ const VIEW = {
     if (unclear) act = Object.keys(b.answers).map((n) => `<button type="button" class="second" data-do="answer" data-v="${n}">${t(TEXT.act.says, { n })}</button>`).join('');
     else if (!d) act = buttons.filter(([v]) => v !== 'yes' || !block).map(([v, words], i) => `<button type="button" class="${i ? 'second' : 'main'}" data-do="decide" data-v="${v}"${state.busy ? ' disabled' : ''}>${t(TEXT.act[words])}</button>`).join('');
     else if (half && !block) act = `<button type="button" class="main" data-do="decide" data-v="yes">${t(twoHere ? TEXT.act.asDirector : TEXT.act.second)}</button>`;
-    if (state.asking) act = `<form class="reason" id="reason"><label class="field"><span>${t(TEXT.reason)}</span><input id="note" maxlength="500" required minlength="5" value="${esc(state.note)}"></label><button class="main">${t(TEXT.act.anyway)}</button><button type="button" class="second" data-do="cancel">${t(TEXT.act.cancel)}</button></form>`;
+    if (state.asking) act = `<form class="reason" id="reason"><label class="field"><span>${t(state.asking === 'remove' ? TEXT.removeWhy : TEXT.reason)}</span><input id="note" maxlength="500" required minlength="5" value="${esc(state.note)}"></label><button class="main">${t(state.asking === 'remove' ? TEXT.act.remove : TEXT.act.anyway)}</button><button type="button" class="second" data-do="cancel">${t(TEXT.act.cancel)}</button></form>`;
     const pay = DATA.server && d === 'yes' && DATA.me.role !== 'clerk' ? `<button type="button" data-do="paid">${t(TEXT.act.paid)}</button>` : '';
+    const mine = !state.asking && !['yes', 'half'].includes(d) && (DATA.server || b.key.startsWith('own-')) ? `<div class="row"><button type="button" class="link" data-do="change">${t(TEXT.act.change)}</button><button type="button" class="link" data-do="remove">${t(TEXT.act.remove)}</button></div>` : '';
     const sent = (d === 'back' || d === 'reject') && TEXT.msg[k];
     const list = (key) => b.lines.map((x) => `${item(x.item)} ${x[key] ?? '–'}`).join(', ');
     const came = b.lines.some((x) => x.received);
@@ -186,6 +187,7 @@ ${d ? `<div class="done" role="status"><div class="row"><strong>${t(half ? TEXT.
 ${!d && state.answer[b.key] ? `<div><button type="button" class="link" data-do="undo">${t(TEXT.act.undo)}</button></div>` : ''}
 <details class="card"><summary>${t(TEXT.how)}</summary><ol class="trail">${trail.map(([w, s]) => `<li><span class="chip who ${w}">${t(TEXT.who[w])}</span><span>${s}</span></li>`).join('')}</ol></details>
 ${agentPanel(b, k)}
+${mine}
 <p class="small">${t(TEXT.human)}</p>
 </section></div>`;
   },
@@ -287,8 +289,9 @@ const problem = () => (state.error ? `<p class="note" role="alert">${t(TEXT.erro
 const save = (key, action, note = '') => ask(async () => { const b = DATA.bills.find((x) => x.key === key); await api(`bills/${key}/decision`, 'POST', { action, note, seen: b.result.status }); await reload(); });
 /* On the static page you play every role yourself */
 function decideHere(b, action) {
-  const before = state.decision[b.key];
-  state.decision[b.key] = action === 'yes' && b.total > TWO_PEOPLE && before !== 'half' ? 'half' : action;
+  const before = state.decision[b.key], same = (x) => x.supplier === b.supplier && x.order_id === b.order_id;
+  const others = [...DATA.paid.filter(same), ...DATA.bills.filter((x) => x !== b && same(x) && ['yes', 'half'].includes(state.decision[x.key]))];  // one order counts as one amount
+  state.decision[b.key] = action === 'yes' && others.reduce((n, x) => n + x.total, b.total) > TWO_PEOPLE && before !== 'half' ? 'half' : action;
 }
 
 async function readOwn(file) {
@@ -328,12 +331,20 @@ const DO = {
     o.missing = Own.missing(o.form); o.error = o.missing.length ? 'missing' : '';
     if (o.error) return;
     const b = Own.toBill(o.form, DATA);
-    if (!DATA.server) { state.made += 1; b.key = `own-${state.made}`; put(b); DO.open(b.key); return; }
+    if (!DATA.server) { if (o.key) delete state.decision[o.key]; else state.made += 1; b.key = o.key || `own-${state.made}`; put(b); DO.open(b.key); return; }
     ask(async () => {
       const cash = (n) => (n / 100).toFixed(2);
-      const saved = await api('bills', 'POST', { number: b.id, supplier: b.supplier, order_id: b.order_id, billed_on: b.date, total: cash(b.total), tax: cash(b.tax), discount: cash(b.discount), lines: b.lines.map((x) => ({ item: x.item, quantity: x.billed, price: cash(x.price) })) });
+      const saved = await api(o.key ? `bills/${o.key}` : 'bills', o.key ? 'PUT' : 'POST', { number: b.id, supplier: b.supplier, order_id: b.order_id, billed_on: b.date, total: cash(b.total), tax: cash(b.tax), discount: cash(b.discount), lines: b.lines.map((x) => ({ item: x.item, quantity: x.billed, price: cash(x.price) })) });
       await reload(); DO.open(saved.key);
     });
+  },
+  change() { const b = DATA.bills.find((x) => x.key === state.id); state.own = { step: 'edit', key: b.key, picture: null, missing: [], form: Own.fromBill(b) }; },
+  remove() { state.asking = 'remove'; state.note = ''; },
+  removeNow() {
+    const key = state.id;
+    state.asking = false;
+    if (DATA.server) { ask(async () => { await api(`bills/${key}/remove`, 'POST', { note: state.note }); await reload(); location.hash = 'bills'; }); return; }
+    DATA.bills = DATA.bills.filter((b) => b.key !== key); delete state.decision[key]; state.id = DATA.bills[0].key; location.hash = 'bills';
   },
   agent() { const b = DATA.bills.find((x) => x.key === state.id), at = `${b.key}-${state.lang}`; ask(async () => { state.agent[at] = await api(`bills/${b.key}/investigate?lang=${state.lang}`, 'POST'); }); },
   answer(v) {
@@ -401,7 +412,7 @@ document.getElementById('main').addEventListener('input', (e) => {
 document.getElementById('main').addEventListener('change', (e) => { if (e.target.id === 'file' && e.target.files[0]) readOwn(e.target.files[0]); });
 document.getElementById('main').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (e.target.id === 'reason') { DO.decide('yes'); draw(); return; }
+  if (e.target.id === 'reason') { if (state.asking === 'remove') DO.removeNow(); else DO.decide('yes'); draw(); return; }
   if (e.target.id !== 'ask') { Office.send(e.target.id); return; }
   const text = document.getElementById('q').value.trim();
   if (text.length < 2) return;

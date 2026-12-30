@@ -26,7 +26,7 @@ MOST_STEPS = 5
 STEPS = {
     "duplicate": ["find_similar_bills", "supplier_history"], "repeat": ["find_similar_bills", "supplier_history"],
     "possible_duplicate": ["find_similar_bills", "supplier_history"],
-    "over_quantity": ["find_order", "get_receipts", "search_policy"], "over_price": ["find_order", "search_policy"],
+    "over_quantity": ["find_order", "get_receipts", "search_policy"], "over_price": ["find_order", "search_policy"], "over_order": ["find_order", "get_receipts", "search_policy"],
     "not_received": ["find_order", "get_receipts", "search_policy"], "no_order": ["find_order", "search_policy"],
     "not_on_order": ["find_order", "search_policy"], "total_mismatch": ["find_order", "search_policy"],
     "high_tax": ["search_policy"], "future_date": ["search_policy"],
@@ -57,6 +57,9 @@ def template(bill: dict, lang: str) -> str:
         if f["code"] == "over_quantity":
             out.append(f"“{item}”: বিলে {f['actual']}, আমরা পেয়েছি {f['expected']}।" if bn else
                        f"{item}: the bill says {f['actual']}, we received {f['expected']}.")
+        elif f["code"] == "over_order":
+            out.append(f"“{item}”: বিলে {f['actual']}, অর্ডারে বাকি ছিল {f['expected']}।" if bn else
+                       f"{item}: the bill says {f['actual']}, but only {f['expected']} were left on our order.")
         elif f["code"] == "over_price":
             out.append(f"“{item}”: বিলে দাম {taka(f['actual'])}, অর্ডারে {taka(f['expected'])}।" if bn else
                        f"{item}: the bill says {taka(f['actual'])} each, the order says {taka(f['expected'])}.")
@@ -137,7 +140,7 @@ def build(engine, model=None, saver=None):
     def record(state: State) -> dict:
         d = state["decision"]
         with Session(engine) as s, s.begin():
-            s.add(db.DecisionRow(bill_key=state["key"], action=d["action"], by=d["by"], note=d.get("note", ""),
+            s.add(db.DecisionRow(bill_key=state["key"], action=d["action"], by=d["by"], note=d.get("note", ""), amount=d.get("amount", 0),
                                  user_id=d["user_id"], role=d["role"]))
         return {}
 

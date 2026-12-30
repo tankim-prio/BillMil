@@ -143,6 +143,14 @@ const Own = (() => {
       lines: bill.lines.map((x) => ({ item: x.item, quantity: String(x.quantity), price: taka(x.price), received: '', agreed: '', doubt: x.doubt })),
     };
   }
+  /* The same form for a bill that is already in the list */
+  function fromBill(b) {
+    const typed = b.orders && b.orders[0], find = (xs, x) => xs.find((y) => y.item === x.item);
+    return {
+      supplier: supplier(b), number: b.id, date: b.date, total: taka(b.total), tax: b.tax ? taka(b.tax) : '', discount: b.discount ? taka(b.discount) : '', order: typed ? 'own' : b.order_id || 'none', doubt: [],
+      lines: b.lines.map((x) => ({ item: item(x.item), quantity: String(x.billed), price: taka(x.price), received: typed ? String(x.received) : '', agreed: typed ? taka(find(typed.lines, x).price) : '', doubt: [] })),
+    };
+  }
   /* The order and the goods for this bill: ours if the order is known, otherwise what the person typed. */
   function match(form, data) {
     const supplier = Rules.closest(form.supplier, data.names.suppliers) || form.supplier.trim();
@@ -177,5 +185,5 @@ const Own = (() => {
       lines: form.lines.map((x, i) => ({ item: m.items[i], ordered: typed ? null : ordered(m.items[i]), received: came(m.items[i]), billed: count(x.quantity), price: paisa(x.price) })),
     };
   }
-  return { read, picture, toForm, match, missing, toBill, taka, paisa };
+  return { read, picture, toForm, fromBill, match, missing, toBill, taka, paisa };
 })();

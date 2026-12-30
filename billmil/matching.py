@@ -20,6 +20,7 @@ STATUS_OF = {
     "duplicate": "hold",
     "repeat": "hold",
     "over_quantity": "hold",
+    "over_order": "hold",
     "over_price": "hold",
     "not_on_order": "hold",
     "no_order": "review",
@@ -110,6 +111,9 @@ def check_bill(
     for x in bill.lines:
         billed[x.item] += x.quantity
     ordered_price = {x.item: x.price for x in order.lines}
+    ordered = Counter()
+    for x in order.lines:
+        ordered[x.item] += x.quantity
 
     if not received:
         findings.append(Finding("not_received"))
@@ -127,6 +131,10 @@ def check_bill(
             extra = billed[x.item] - max(open_quantity, 0)
             findings.append(Finding("over_quantity", x.item, count(max(open_quantity, 0)),
                                     count(billed[x.item]), money(extra * ordered_price[x.item])))
+        # The goods may have arrived, or somebody typed 5000 for 5. Either way nobody ordered them.
+        elif x.item not in seen and billed[x.item] > (left := max(ordered[x.item] - already_used[x.item], 0)):
+            findings.append(Finding("over_order", x.item, count(left), count(billed[x.item]),
+                                    money((billed[x.item] - left) * ordered_price[x.item])))
         seen.add(x.item)
     return _result(findings)
 

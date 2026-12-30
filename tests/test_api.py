@@ -258,3 +258,56 @@ def test_decisions_cannot_be_changed(office):
     for sql in ("UPDATE decisions SET by = 'x'", "DELETE FROM decisions"):
         with pytest.raises(Exception, match="cannot be changed"), db.connect(URL).begin() as conn:
             conn.execute(text(sql))
+
+
+def test_more_goods_than_ordered(office):
+    p = office()
+    typo = {"order_id": "PO-325", "received_on": "2026-12-23", "lines": [{"item": "light", "quantity": 5000}]}
+    assert "More than ordered" in p["clerk"].post("/receipts", json=typo).json()["detail"]
+    assert p["clerk"].post("/receipts", json={**typo, "lines": [{"item": "light", "quantity": 5}]}).status_code == 201
+    assert p["clerk"].post("/receipts", json={**typo, "lines": [{"item": "light", "quantity": 1}]}).status_code == 409
+
+
+def test_a_split_bill_still_needs_two_people(office):
+    p = office()
+    p["manager"].post("/orders", json={"id": "PO-900", "supplier": "titas", "lines": [{"item": "dye", "quantity": 200, "price": "410"}]})
+    p["clerk"].post("/receipts", json={"order_id": "PO-900", "received_on": "2026-12-20", "lines": [{"item": "dye", "quantity": 200}]})
+    half = [p["clerk"].post("/bills", json={"number": f"TC-{n}", "supplier": "titas", "order_id": "PO-900", "billed_on": f"2026-12-{day}",
+                                            "total": "41000", "lines": [{"item": "dye", "quantity": 100, "price": "410"}]}).json()
+            for n, day in ((91, "10"), (92, 22))]
+    assert decide(p["manager"], half[0]["key"]).json()["decision"] == "yes"
+    assert decide(p["manager"], half[1]["key"], note="second delivery").json()["decision"] == "half"  # 82,000 for one order
+    assert decide(p["nila"], half[1]["key"]).json()["detail"] == "director"
+    assert decide(p["director"], half[1]["key"], note="second delivery").json()["decision"] == "yes"
+    assert by_number(p["clerk"])["TC-91"]["decision"] == "yes"  # the first one is not opened again
+
+
+def test_correcting_and_removing_a_bill(office):
+    p = office()
+    b = p["clerk"].post("/bills", json={**KP, "number": "KP-9O1", "total": "2760"}).json()
+    assert p["manager"].put(f"/bills/{b['key']}", json={**KP, "number": "KP-901"}).json()["id"] == "KP-901"
+    log = p["clerk"].get(f"/bills/{b['key']}").json()["log"]
+    assert log[0]["action"] == "edit" and "total: 2760.00 -> 27600.00" in log[0]["note"] and "items" not in log[0]["note"]
+    assert decide(p["manager"], b["key"], note="all is fine").json()["detail"] == "own_bill"  # who changed it cannot approve it
+    assert decide(p["nila"], b["key"], note="all is fine").json()["decision"] == "yes"
+    assert p["clerk"].put(f"/bills/{b['key']}", json=KP).status_code == 409
+    assert p["clerk"].post(f"/bills/{b['key']}/remove", json={"note": "typed twice"}).status_code == 409
+    decide(p["nila"], b["key"], "undo")
+    assert p["clerk"].post(f"/bills/{b['key']}/remove", json={"note": "x"}).status_code == 422
+    assert p["clerk"].post(f"/bills/{b['key']}/remove", json={"note": "typed twice"}).status_code == 200
+    assert "KP-901" not in by_number(p["clerk"]) and p["clerk"].get(f"/bills/{b['key']}").status_code == 404
+    assert "repeat" not in codes(p["clerk"].post("/bills", json={**KP, "number": "KP-901"}).json())
+
+
+def test_passwords_can_be_changed(office):
+    p, new = office(), secrets.token_hex(12)
+    other = TestClient(p["director"].app)
+    other.post("/login", json={"username": "mita", "password": WORD})
+    assert p["manager"].post("/me/password", json={"old": "wrong", "new": new}).status_code == 409
+    assert p["manager"].post("/me/password", json={"old": WORD, "new": new}).status_code == 200
+    assert p["manager"].get("/bills").status_code == 200 and other.get("/bills").status_code == 401
+    ids = {u["username"]: u["id"] for u in p["director"].get("/users").json()}
+    assert p["manager"].post(f"/users/{ids['karim']}/password", json={"password": new}).status_code == 403
+    assert p["director"].post(f"/users/{ids['karim']}/password", json={"password": new}).status_code == 200
+    assert p["clerk"].get("/bills").status_code == 401
+    assert other.post("/login", json={"username": "karim", "password": new}).status_code == 200

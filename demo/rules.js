@@ -3,7 +3,7 @@
    Quantities may have three decimals, so they are added up as whole thousandths. */
 'use strict';
 const Rules = (() => {
-  const STATUS_OF = { unclear_number: 'needs_fix', duplicate: 'hold', repeat: 'hold', over_quantity: 'hold', over_price: 'hold', not_on_order: 'hold', no_order: 'review', possible_duplicate: 'review', total_mismatch: 'review', high_tax: 'review', future_date: 'review', not_received: 'wait' };
+  const STATUS_OF = { unclear_number: 'needs_fix', duplicate: 'hold', repeat: 'hold', over_quantity: 'hold', over_order: 'hold', over_price: 'hold', not_on_order: 'hold', no_order: 'review', possible_duplicate: 'review', total_mismatch: 'review', high_tax: 'review', future_date: 'review', not_received: 'wait' };
   const PRIORITY = ['needs_fix', 'hold', 'review', 'wait'];
   const normalNumber = (s) => s.normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
   const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
@@ -32,7 +32,7 @@ const Rules = (() => {
     const received = {}, gone = {};
     receipts.filter((r) => r.order_id === order.id).forEach((r) => add(r.lines, received));
     used.filter((p) => p.order_id === order.id).forEach((p) => add(p.lines, gone));
-    const billed = add(bill.lines), price = Object.fromEntries(order.lines.map((x) => [x.item, x.price])), seen = new Set();
+    const billed = add(bill.lines), price = Object.fromEntries(order.lines.map((x) => [x.item, x.price])), seen = new Set(), ordered = add(order.lines);
     const came = Object.keys(received).length > 0;
     if (!came) findings.push({ code: 'not_received' });
     for (const x of bill.lines) {
@@ -40,7 +40,9 @@ const Rules = (() => {
       const over = x.price - price[x.item];
       if (over > policy.price_tolerance) findings.push({ code: 'over_price', item: x.item, expected: price[x.item], actual: x.price, extra: amount(x.quantity, over) });
       const open = Math.max((received[x.item] || 0) - (gone[x.item] || 0), 0);
+      const left = Math.max((ordered[x.item] || 0) - (gone[x.item] || 0), 0);
       if (came && !seen.has(x.item) && billed[x.item] > open) findings.push({ code: 'over_quantity', item: x.item, expected: open / 1000, actual: billed[x.item] / 1000, extra: amount((billed[x.item] - open) / 1000, price[x.item]) });
+      else if (!seen.has(x.item) && billed[x.item] > left) findings.push({ code: 'over_order', item: x.item, expected: left / 1000, actual: billed[x.item] / 1000, extra: amount((billed[x.item] - left) / 1000, price[x.item]) });
       seen.add(x.item);
     }
     return result(findings);

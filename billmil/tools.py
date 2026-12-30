@@ -36,7 +36,7 @@ def find_similar_bills(s: Session, key: int) -> dict:
     from .matching import normal_number
 
     same = [{"number": p.number, "date": p.billed_on.isoformat(), "paid_on": p.paid_on.isoformat() if p.paid_on else None, "total": paisa(p.total)}
-            for p in s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.key != key))
+            for p in s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.key != key, ~db.BillRow.removed))
             if normal_number(p.number) == normal_number(b.number) or p.total == b.total or p.order_id == b.order_id]
     return {"bills": same}
 
@@ -44,11 +44,11 @@ def find_similar_bills(s: Session, key: int) -> dict:
 def supplier_history(s: Session, key: int) -> dict:
     """How many bills this supplier sent before, and how many were sent back."""
     b = _bill(s, key)
-    earlier = list(s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.key != key)))
+    earlier = list(s.scalars(select(db.BillRow).where(db.BillRow.supplier == b.supplier, db.BillRow.key != key, ~db.BillRow.removed)))
     return {"earlier_bills": len(earlier), "sent_back": sum(any(d.action in ("back", "reject") for d in x.decisions) for x in earlier)}
 
 
-RULE_WORDS = {"over_quantity": "missing goods pay only for what arrived", "over_price": "price higher than the order",
+RULE_WORDS = {"over_quantity": "missing goods pay only for what arrived", "over_order": "new written order", "over_price": "price higher than the order",
               "not_received": "never pay before the goods arrive", "no_order": "new written order", "not_on_order": "new written order",
               "total_mismatch": "supplier must send a corrected bill", "high_tax": "supplier must send a corrected bill",
               "future_date": "supplier must send a corrected bill"}
