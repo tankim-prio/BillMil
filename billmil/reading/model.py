@@ -8,6 +8,7 @@ frozen. We train three small parts on top of it:
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 from pathlib import Path
@@ -15,7 +16,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
-from .parse import DIGITS, ReadBill, _solve, _total, find_date, money, rows_of, split_times
+from .parse import DIGITS, ReadBill, _solve, _total, find_date, money, readings, rows_of, split_times
 from .words import Word
 
 BASE = "intfloat/multilingual-e5-small"
@@ -103,7 +104,7 @@ def to_bill(words: list[Word], labels: list[str], sure: list[float]) -> ReadBill
 
     table, name = [], ""
     for row in rows_of(words):
-        by = {k: [w.text for w in row if tag[id(w)][0] == k] for k in ("ITEM", "QTY", "PRICE", "AMOUNT")}
+        by = {k: [w.text if k == "ITEM" else readings(w) for w in row if tag[id(w)][0] == k] for k in ("ITEM", "QTY", "PRICE", "AMOUNT")}
         numbers = by["QTY"][:1] + by["PRICE"][:1] + by["AMOUNT"][-1:]
         numbers = [t for t in numbers if money(t) is not None]
         item = " ".join(by["ITEM"])
@@ -112,7 +113,7 @@ def to_bill(words: list[Word], labels: list[str], sure: list[float]) -> ReadBill
             name = ""
         elif item:
             name = item
-    totals = [w.text for w in pick("TOTAL") if money(w.text) is not None]
+    totals = [readings(w) for w in pick("TOTAL") if money(w.text) is not None]
     bill.lines, signs = _solve(table)
     for field in ("supplier", "bill_no", "date"):
         if not getattr(bill, field):
@@ -120,6 +121,20 @@ def to_bill(words: list[Word], labels: list[str], sure: list[float]) -> ReadBill
     if not _total(bill, totals[-1:], {"vat": None, "discount": None}, signs):
         bill.doubt.append("total")
     return bill
+
+
+def together(rules: ReadBill, model: ReadBill) -> ReadBill:
+    """The rules decide. The model fills what they left empty, and its lines are used when only they add up to the printed total."""
+    out = copy.deepcopy(rules)
+    if "total" in rules.doubt and "total" not in model.doubt and model.lines:
+        out.lines, out.total, out.tax, out.discount = model.lines, model.total, model.tax, model.discount
+        out.doubt.remove("total")
+    for field in ("supplier", "bill_no", "order_no", "date"):
+        if not getattr(out, field) and getattr(model, field):
+            setattr(out, field, getattr(model, field))
+            if field not in out.doubt:
+                out.doubt.append(field)  # nothing proves this value, so a person looks
+    return out
 
 
 class Reader:
