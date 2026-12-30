@@ -80,13 +80,13 @@ After the fixes, 3 of these receipts had a wrong date or total without a warning
 
 | Method | English, fields right (F1) | English, whole bill right | Bangla, fields right (F1) | Bangla, whole bill right | Bad photos, fields right (F1) |
 | --- | --- | --- | --- | --- | --- |
-| Rules | 0.99 | 91% | 0.85 | 48% | 0.93 |
-| Model, last layer only | 0.78 | 21% | 0.70 | 12% | 0.75 |
-| Model with LoRA | 0.89 | 55% | 0.78 | 21% | 0.84 |
+| Rules | 0.98 | 89% | 0.87 | 60% | 0.94 |
+| Model, last layer only | 0.77 | 12% | 0.66 | 8% | 0.72 |
+| Model with LoRA | 0.90 | 60% | 0.77 | 29% | 0.85 |
 
-The rules win, so BillMil uses the rules. Letting the model fill the gaps of the rules gained nothing. Still, 78 of the 250 bills had at least one wrong value, so unsure values are marked and a person checks them. All 78 were marked. On 300 fresh bills I first found 15 mistakes without a mark, because nothing on those bills told which number was the price. BillMil now asks in that case, and the next 200 fresh bills had none.
+The rules win, so BillMil uses the rules. Letting the model fill the gaps of the rules gained almost nothing. Still, 69 of the 250 bills had at least one wrong value, so unsure values are marked and a person checks them. All 69 were marked. On 300 fresh bills I first found 15 mistakes without a mark, because nothing on those bills told which number was the price. BillMil now asks in that case, and 400 more fresh bills had none. On fresh layouts about half of the Bangla bills were fully right, so 60% may be a lucky set.
 
-LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.81 to 0.96 while training 301,834 of 118 million numbers. The saved part is 0.6 MB.
+LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.81 to 0.95 while training 301,834 of 118 million numbers. The saved part is 0.6 MB.
 
 **The agent.** Qwen 2.5 (3B) opened the records it needed on 10 of 10 runs, but 3.8 on average, often more than needed. It does not write the message. In the [first test](docs/agent-first-run.json) it turned "120 pieces" into "120 taka" and told a supplier "you've already paid". In the [second](docs/agent-second-run.json) it could only add a first and last line, and those were not worth sending. Now code writes every message.
 
