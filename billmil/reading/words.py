@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 
 WIDE, WIDE_TURNED = 1400, 1700  # small photos read better when enlarged to this width
 MAX_PAGES = 5
@@ -17,6 +18,7 @@ class Word:
     x1: float
     y1: float
     confidence: float = 100.0  # 0 to 100, from the OCR engine
+    other: str = ""  # what a second look at a number gave, when it was different
 
 
 class CannotRead(ValueError):
@@ -78,16 +80,101 @@ def _sense(words: list[Word]) -> float:
     return sum(w.confidence for w in words if len(w.text) >= 3 and w.confidence >= 60)
 
 
+def _strange(words: list[Word]) -> bool:
+    """Text that is upside down still gives words, but OCR is not sure of them."""
+    return _sense(words) < 600 or sum(w.confidence for w in words) < 75 * len(words)
+
+
 def from_image(image, languages: str = "eng+ben") -> list[Word]:
-    """Reads a photo, also when it is tilted, on its side or upside down."""
-    image, tilted, on_side = straighten(image)
+    """Reads a photo, also when it is dark, slanted, tilted, on its side or upside down."""
+    from .photo import flat
+
+    image, tilted, on_side = straighten(flat(image))
     wide = WIDE_TURNED if tilted else WIDE
     words = _ocr(image, languages, wide)
-    if on_side or _sense(words) < 600:
+    if on_side or _strange(words):
         turned = _ocr(image.rotate(180), languages, wide)
         if _sense(turned) > _sense(words):
-            return turned
-    return words
+            image, words = image.rotate(180), turned
+    return look_again(image, words) if languages == "eng+ben" else words
+
+
+BANGLA, LATIN = "০১২৩৪৫৬৭৮৯", "0123456789"
+LINE = 46  # height of a number on the sheet for the second look
+DATE_LIKE = re.compile(r"\d+[-/.]\d+[-/.]\d+")
+
+
+def script_of(words: list[Word]) -> str:
+    """Which digits this bill uses, judged by the words that OCR was sure of."""
+    clean = "".join(w.text for w in words if w.confidence >= 80)
+    return BANGLA if sum(c in BANGLA for c in clean) > sum(c in LATIN for c in clean) else LATIN
+
+
+def look_again(image, words: list[Word]) -> list[Word]:
+    """Reads every number a second time, and lets OCR answer with digits only.
+
+    With letters allowed, OCR reads ৫৯২ as "GAR" and 8405 as "bsoa". All numbers go on
+    one new sheet, so this costs one or two extra calls and not one for each number.
+    """
+    digits = script_of(words)
+    left, right = min((w.x0 for w in words), default=0), max((w.x1 for w in words), default=0)
+    pick = [i for i, w in enumerate(words) if re.search(r"\d", w.text) or (
+        w.confidence < 70 and len(w.text) <= 4 and not w.text.endswith(":") and w.x0 > left + 0.3 * (right - left))]
+    if not pick:
+        return words
+    seen = _sheet(image, [words[i] for i in pick], "ben" if digits is BANGLA else "eng", digits + ",./-")
+    codes = [n for n, i in enumerate(pick) if "-" in words[i].text and not DATE_LIKE.search(words[i].text) and not words[i].text.endswith("-")]
+    letters = _sheet(image, [words[pick[n]] for n in codes], "eng", "ABCDEFGHIJKLMNOPQRSTUVWXYZ-" + LATIN) if codes else []
+    out = list(words)
+    for n, i in enumerate(pick):
+        out[i] = second_opinion(words[i], *seen[n], digits, letters[codes.index(n)][0] if n in codes else "")
+    return out
+
+
+def second_opinion(w: Word, text: str, sure: float, digits: str, code: str = "") -> Word:
+    """Puts the two readings of one word together. demo/reader.js has the same code."""
+    if code or ("-" in w.text and not DATE_LIKE.search(w.text) and not w.text.endswith("-")):  # a bill or order number, such as KP-380
+        first = re.match(r"\W*([A-Z]{1,4})[-—]", w.text) or re.match(r"([A-Z]{1,4})-", code)
+        number, old = text.rsplit("-", 1)[-1].strip(",./"), re.sub(r"\D", "", w.text.rsplit("-", 1)[-1])
+        if not first or not number.isdigit():
+            return w
+        same = [int(c) for c in number] == [int(c) for c in old]
+        return replace(w, text=f"{first.group(1)}-{number}", confidence=max(w.confidence, 80.0) if same else min(w.confidence, 60.0))
+    text = text.strip(",./-")
+    if not re.search(r"\d", text) or text == w.text:
+        return w
+    if DATE_LIKE.search(w.text):
+        return w
+    clear = re.fullmatch(r"[^\w]*[\d,.]+(?:/-)?", w.text)
+    if not clear:  # letters where a number should be
+        return replace(w, text=text, confidence=min(sure, 70.0), other=w.text) if sure >= 40 else w
+    mixed = any(c.isdigit() and c not in digits for c in w.text)
+    if mixed or sure > w.confidence:
+        return replace(w, text=text, other=w.text)
+    return replace(w, other=text)
+
+
+def _sheet(image, words: list[Word], language: str, allowed: str) -> list[tuple[str, float]]:
+    """Copies the words onto a white sheet, one below the other, and reads it."""
+    import pytesseract
+    from PIL import Image
+
+    step, grey = LINE * 2, image.convert("L")
+    sheet = Image.new("L", (1000, step * len(words) + 40), 255)
+    for n, w in enumerate(words):
+        h = w.y1 - w.y0
+        cut = grey.crop((int(w.x0 - h * 0.15), int(w.y0 - h * 0.2), int(w.x1 + h * 0.15) + 1, int(w.y1 + h * 0.2) + 1))
+        cut = cut.resize((min(max(round(cut.width * LINE / max(cut.height, 1)), 1), 900), LINE), Image.Resampling.BICUBIC)
+        dark, light = cut.getextrema()
+        sheet.paste(cut.point(lambda v: int(255 * (v - dark) / max(light - dark, 1))), (40, 20 + n * step + LINE // 2))
+    d = pytesseract.image_to_data(sheet, lang=language, config=f"--psm 6 -c tessedit_char_whitelist={allowed}",
+                                  output_type=pytesseract.Output.DICT)
+    out = [("", 100.0)] * len(words)
+    for text, conf, y, h in zip(d["text"], d["conf"], d["top"], d["height"]):
+        n = int((y + h / 2 - 20) // step)
+        if text.strip() and float(conf) >= 0 and 0 <= n < len(words):
+            out[n] = (out[n][0] + text.strip(), min(out[n][1], float(conf)))
+    return out
 
 
 def _ocr(image, languages: str, wide: int) -> list[Word]:
@@ -122,7 +209,7 @@ def _from_pdf(data: bytes, languages: str) -> list[Word]:
         document = pypdfium2.PdfDocument(data)
         for n in range(min(len(document), MAX_PAGES)):
             image = document[n].render(scale=2.5).to_pil().convert("RGB")
-            words += [Word(w.text, w.x0, w.y0 + top, w.x1, w.y1 + top, w.confidence)
+            words += [Word(w.text, w.x0, w.y0 + top, w.x1, w.y1 + top, w.confidence, w.other)
                       for w in from_image(image, languages)]
             top += image.height
     except CannotRead:

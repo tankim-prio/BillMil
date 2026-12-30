@@ -1,5 +1,6 @@
 # reading bills
 pillow>=10
+numpy>=1.26
 pytesseract>=0.3.10
 pdfplumber>=0.11
 pypdfium2>=4.30

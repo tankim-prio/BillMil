@@ -27,6 +27,7 @@ LABELS = {
 }
 LOOKALIKE = str.maketrans("8Gb9", "4587")  # Latin shapes read for the Bangla digits ৪ ৫ ৮ ৭
 OTHERWAY = str.maketrans("৪৭", "89")  # and the other way round, on a bill with Latin digits
+OR = "‖"  # between two readings of the same number
 SURE = 75  # OCR confidence below this means a person must look
 MONEY = re.compile(r"^\d[\d,]*(\.\d{1,2})?$")
 DATE = [re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)"),
@@ -78,7 +79,8 @@ def is_label(text: str, kind: str) -> bool:
 
 def money(text: str) -> int | None:
     """'৳1,700.00', '1700/-' and '১,৭০০' are all 170000 paisa."""
-    t = text.translate(DIGITS).strip(" :;|")
+    t = text.partition(OR)[0].translate(DIGITS).strip(" :;|")
+    t = re.sub(r"^8?[টঠ৳](?=\d)", "", t)  # shapes that OCR gives for the taka sign
     t = re.sub(r"^(tk\.?|bdt|[xbv]|[^\w.])+", "", t, flags=re.IGNORECASE)
     t = re.sub(r"(/-|/|=|-)+$", "", t)
     if sum(c.isdigit() for c in t) * 2 >= len(t) > 0:
@@ -96,13 +98,22 @@ def choices(text: str) -> list[int]:
     up Bangla and Latin digits that look alike. Another value is only used when
     the sums on the bill prove it.
     """
+    text, _, other_text = text.partition(OR)
     found = [money(text)]
+    if other_text and money(other_text) is not None:
+        found += choices(other_text)
     if re.search(r"[0-9A-Za-z]", text) and (other := money(text.translate(LOOKALIKE))) is not None:
         found.append(other)
     if re.search(r"[0-9]", text) and (other := money(text.translate(OTHERWAY))) is not None:
         found.append(other)
+    if "০৪" in text and (other := money(text.replace("০৪", "৫"))) is not None:  # ৫ is often cut into two digits
+        found.append(other)
     found += [short for v in found if (short := without_sign(v)) is not None]
     return list(dict.fromkeys(found))
+
+
+def readings(w: Word) -> str:
+    return f"{w.text}{OR}{w.other}" if w.other else w.text
 
 
 def without_sign(v: int) -> int | None:
@@ -167,11 +178,11 @@ def split_times(words: list[Word]) -> list[Word]:
     """'12x75' is a quantity and a price that were printed close together."""
     out = []
     for w in words:
-        if hit := re.match(r"^(\d+)[xX×](৳?[\d,.]*(?:/-)?)$", w.text.translate(DIGITS)):
+        if hit := re.match(r"^(\d+)[xX×%](৳?[\d,.]*(?:/-)?)$", w.text.translate(DIGITS)):
             cut = w.x0 + (w.x1 - w.x0) * (len(hit.group(1)) + 0.5) / len(w.text)
-            out.append(replace(w, text=hit.group(1), x1=cut))
+            out.append(replace(w, text=hit.group(1), x1=cut, other=""))
             if hit.group(2):
-                out.append(replace(w, text=hit.group(2), x0=cut + 1))
+                out.append(replace(w, text=hit.group(2), x0=cut + 1, other=""))
         else:
             out.append(w)
     return out
@@ -199,12 +210,13 @@ def parse(words: list[Word]) -> ReadBill:
                     bill.doubt.append(name)
         if found:
             last_fact = i
+    _codes_without_label(bill, rows[:header if header is not None else last_fact + 2])
     start = header + 1 if header is not None else last_fact + 1
     bill.supplier = _supplier(rows[:header if header is not None else max(start, 3)])
 
     end, totals, extras = len(rows), [], {"vat": None, "discount": None}
     for i in range(start, len(rows)):
-        amounts = [w.text for w in rows[i] if money(w.text) is not None]
+        amounts = [readings(w) for w in rows[i] if money(w.text) is not None]
         part = has(rows[i], "part")
         if part or (amounts and has(rows[i], "total")):
             end = min(end, i)
@@ -223,6 +235,17 @@ def parse(words: list[Word]) -> ReadBill:
         if not getattr(bill, name):
             bill.doubt.append(name)
     return bill
+
+
+def _codes_without_label(bill: ReadBill, rows: list[list[Word]]) -> None:
+    """When OCR could not read 'Order No', a number like PO-318 still tells what it is. A person must look."""
+    for w in (w for row in rows for w in row):
+        code = w.text.translate(DIGITS).strip(" .:;,#|").upper()
+        if re.fullmatch(r"[A-Z]{2,4}-\d{2,8}", code) and code not in (bill.bill_no, bill.order_no):
+            name = "order_no" if code.startswith("PO-") else "bill_no"
+            if not getattr(bill, name):
+                setattr(bill, name, code)
+                bill.doubt.append(name)
 
 
 def _total(bill: ReadBill, totals: list[str], extras: dict, signs: bool) -> bool:
@@ -262,7 +285,7 @@ def _table(rows: list[list[Word]]) -> list[tuple[str, list[str]]]:
     """(item name, numbers as text) for each line of the bill."""
     out, name = [], ""
     for row in rows:
-        numbers = [w.text for w in row if money(w.text) is not None]
+        numbers = [readings(w) for w in row if money(w.text) is not None]
         words = [w.text for w in row if money(w.text) is None and len(plain(w.text)) > 1]
         if len(numbers) >= 2:
             out.append((" ".join(words) or name, numbers))
@@ -285,6 +308,9 @@ def _solve(table: list[tuple[str, list[str]]]) -> tuple[list[ReadLine], bool]:
         if line is None:
             options = [_sign_first(t) if signs else choices(t) for t in texts]
             price, amount = options[-2][0], options[-1][0]
+            if len(texts) >= 3 and (near := _nearest(choices(texts[-3]), options[-2], options[-1])):
+                lines.append(ReadLine(item, *near))
+                continue
             fits = [(amount // price, price, amount) for price in options[-2] for amount in options[-1]
                     if price and amount % price == 0 and 0 < amount // price <= 10_000]
             if fits:  # the quantity was misread or missing, but the other two agree
@@ -294,6 +320,27 @@ def _solve(table: list[tuple[str, list[str]]]) -> tuple[list[ReadLine], bool]:
                 line = ReadLine(item, quantity or 1, price, amount, ["quantity", "price", "amount"])
         lines.append(line)
     return lines, signs
+
+
+def _nearest(quantities: list[int], prices: list[int], amounts: list[int]) -> tuple | None:
+    """One of the three numbers was misread. Finds the one that needs the fewest changed digits to make the sum right."""
+    best = None
+    for q in quantities:
+        for p in prices:
+            for a in amounts:
+                for name, read, right in (
+                    ("quantity", q, a * 100 / p if p else 0), ("price", p, a * 100 / q if q else 0), ("amount", a, q * p / 100)):
+                    if right < 1 or right != int(right) or (name != "amount" and int(right) % (50 if name == "quantity" else 100)):
+                        continue
+                    cost = distance(str(read), str(int(right))), {"price": 0, "quantity": 1, "amount": 2}[name]
+                    if cost[0] <= 1 and (best is None or cost < best[0]):
+                        fixed = {"quantity": q, "price": p, "amount": a, name: int(right)}
+                        best = (cost, fixed, name)
+    if best is None:
+        return None
+    _, v, name = best
+    q = v["quantity"]
+    return q // 100 if q % 100 == 0 else q / 100, v["price"], v["amount"], [name]
 
 
 def _sign_first(text: str) -> list[int]:
