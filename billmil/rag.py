@@ -7,6 +7,7 @@ Otherwise, and always in Bangla, the rule itself is the answer.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from . import ask
@@ -17,6 +18,29 @@ DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 
 def numbers(text: str) -> set[str]:
     return {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", text.translate(DIGITS))}
+
+
+PROMPT = ("You explain a company's payment rules to its staff. Say in one or two short sentences what the rule means for the question. "
+          "Start with yes or no if the question asks for that. Keep the words and numbers of the rule and add nothing else.")
+
+
+def wrong_with(said: str, question: str, rule: dict) -> str:
+    """Why an answer must not be shown. An answer may only use words and numbers from the rule or the question."""
+    if not said or len(said) > 400:
+        return "the answer is empty or too long"
+    text = f"{rule['title']} {rule['text']}"
+    extra = numbers(said) - numbers(f"{text} {question}")
+    if extra:
+        return f"these numbers are not in the rule: {', '.join(sorted(extra))}"
+    if ask.covered(said, {"title": question, "text": text}) < 0.7 or ask.covered(said, rule) < 0.4:
+        return "too many words are not in the rule"
+    return ""
+
+
+KINDS = {  # what the local model may answer when it sorts a question
+    "stuck": "bills that have a problem, are blocked or do not match", "pay": "bills that are correct and can be paid now",
+    "risk": "which bill or supplier charges too much or could lose us money", "due": "bills or money that must be paid soon",
+    "paid": "bills and payments that are already done", "supplier": "the bills of one supplier that is named", "unknown": "anything else, not about bills or buying"}
 
 
 class Answers:
@@ -33,7 +57,7 @@ class Answers:
         """Vectors of all rules and example questions, made once."""
         if self.vectors is None:
             rules = ask.load_policy()
-            examples = [(i["id"], q) for i in ask.settings()["intents"] for q in i.get("examples", [])]
+            examples = [(kind, q) for kind, questions in ask.settings()["examples"].items() for q in questions]
             found = self._embed([f"{r['title']}. {r['text']}" for r in rules] + [q for _, q in examples])
             if found:
                 self.vectors = (list(zip(rules, found)), list(zip(examples, found[len(rules):])))
@@ -62,25 +86,36 @@ class Answers:
             return {"kind": asked[1], "supplier": supplier}
         return {"kind": "policy", "supplier": None, "rules": [rules[0][1]]}
 
+    def sort_out(self, question: str) -> str:
+        """The local model picks the kind of a question from a fixed list. Its answer can only be one of the names."""
+        rules = {f"rule-{p['number']}": p["title"].lower() + ": " + p["text"] for p in ask.load_policy() if p["lang"] == "en"}
+        choices = {**KINDS, **rules}
+        listed = "\n".join(f"{name} = {what}" for name, what in choices.items())
+        said = self.model.chat([
+            {"role": "system", "content": f"Sort a question from the accounts office. The question is in English or Bangla. Choose the one name that fits best.\n{listed}"},
+            {"role": "user", "content": question}],
+            form={"type": "object", "properties": {"name": {"type": "string", "enum": list(choices)}}, "required": ["name"]})["content"]
+        try:
+            name = json.loads(said)["name"]
+        except (ValueError, KeyError, TypeError):
+            return "unknown"
+        return name if name in choices else "unknown"
+
     def write(self, question: str, rules: list[dict]) -> tuple[str | None, str]:
-        """(answer, why there is none). Only for English questions."""
+        """(answer, why there is none). Only for English questions. The model gets one chance to correct itself."""
         if not self.model or not rules or rules[0]["lang"] != "en":
             return None, ""
-        text = "\n".join(f"{r['title']}. {r['text']}" for r in rules)
-        try:
-            said = self.model.chat([
-                {"role": "system", "content": "Answer the question in one or two short sentences. Use only the payment rules given, and keep "
-                 "their words. If the rules do not answer it, reply only: not in the rules."},
-                {"role": "user", "content": f"Payment rules:\n{text}\n\nQuestion: {question}"}])["content"].strip()
-        except Exception:  # noqa: BLE001
-            return None, "the model did not answer"
-        if "not in the rules" in said.lower() or len(said) > 500:
-            return None, "the model found no answer in the rule"
-        share = {r["number"]: ask.covered(said, r) for r in rules}
-        best = max(rules, key=lambda r: share[r["number"]])
-        if share[best["number"]] < 0.7:
-            return None, "the answer uses words that are not in the rule"
-        extra = numbers(said) - numbers(f"{best['title']} {best['text']}")
-        if extra:
-            return None, f"numbers that are not in the rule: {', '.join(sorted(extra))}"
-        return f"{said} [{best['number']}]", ""
+        rule = rules[0]
+        talk = [{"role": "system", "content": PROMPT},
+                {"role": "user", "content": f"Rule: {rule['title']}. {rule['text']}\n\nQuestion: {question}"}]
+        why = ""
+        for _ in range(2):
+            try:
+                said = self.model.chat(talk)["content"].strip()
+            except Exception:  # noqa: BLE001
+                return None, "the model did not answer"
+            why = wrong_with(said, question, rule)
+            if not why:
+                return f"{said} [{rule['number']}]", ""
+            talk += [{"role": "assistant", "content": said}, {"role": "user", "content": f"Not good: {why}. Answer again with the words and numbers of the rule."}]
+        return None, why

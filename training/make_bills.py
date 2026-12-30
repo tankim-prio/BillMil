@@ -153,6 +153,71 @@ def date_text(d, rng) -> str:
     return rng.choice([f"{day:02d}/{m:02d}/{y}", f"{day:02d}-{m:02d}-{y}", f"{y}-{m:02d}-{day:02d}", f"{day} {months[m - 1]} {y}"])
 
 
+def random_layout(pg: Page, f: dict, k: int, dt: str, cash, pair, extras: list, rng: random.Random) -> float:
+    """A new arrangement every time, for training only.
+
+    It never numbers the lines and never puts the quantity first, because those are
+    what the test layouts "D" and "E" look like.
+    """
+    left = rng.randint(50, 180)
+    right = 1000 - rng.randint(50, 180)
+    middle, y = (left + right) / 2, rng.randint(70, 100)
+    side = rng.choice(["left", "centre", "right"])
+    x = {"left": left, "centre": middle, "right": right}[side]
+    put = {"centre": side == "centre", "right": side == "right"}
+    big = rng.randint(30, 42)
+    if rng.random() < 0.3:  # the title may come before the name
+        pg.text(x, y, pg.say("title"), 26, bold=True, **put)
+        y += 50
+        pg.text(x, y, f["supplier"][k], big, "SUPPLIER", bold=True, **put)
+    else:
+        pg.text(x, y, f["supplier"][k], big, "SUPPLIER", bold=True, **put)
+        if rng.random() < 0.7:
+            y += 46
+            pg.text(x, y, pg.say("title"), 26, bold=True, **put)
+    if rng.random() < 0.8:
+        y += 34
+        pg.text(x, y, f["place"][k], 21, **put)
+    meta = [("bill_no", f["bill_no"], "BILL_NO"), ("order_no", f["order_no"], "ORDER_NO"), ("date", dt, "DATE")]
+    rng.shuffle(meta)
+    y += rng.randint(50, 70)
+    two, row = rng.random() < 0.6, 0
+    for n, (key, value, label) in enumerate(meta):
+        pair(right if two and n % 2 else left, y + row * 40, key, value, label, right=bool(two and n % 2))
+        row += not two or n % 2
+    y += (row + 1) * 40 + rng.randint(5, 25)
+    wide = right - left
+    second, third = right - wide * rng.uniform(0.36, 0.44), right - wide * rng.uniform(0.18, 0.24)
+    order = [("quantity", "qty", "QTY"), ("price", "price", "PRICE")]
+    if rng.random() < 0.4:
+        order.reverse()
+    size = rng.choice([22, 24, 26])
+    if rng.random() < 0.75:
+        pg.text(left, y, pg.say("item"), size, bold=True)
+        for at, (_, key, _) in zip((second, third), order):
+            pg.text(at, y, pg.say(key), size, bold=True, right=True)
+        pg.text(right, y, pg.say("amount"), size, bold=True, right=True)
+    if rng.random() < 0.7:
+        pg.line(y + 14, left, right)
+    step = rng.randint(46, 66)
+    for x in f["lines"]:
+        y += step
+        pg.text(left, y, x["name"][k], size, "ITEM")
+        for at, (name, _, label) in zip((second, third), order):
+            pg.text(at, y, str(x["quantity"]) if name == "quantity" else cash(x["price"]), size, label, right=True)
+        pg.text(right, y, cash(x["amount"]), size, "AMOUNT", right=True)
+    if rng.random() < 0.7:
+        pg.line(y + 20, left, right)
+    y += rng.randint(56, 76)
+    apart = rng.random() < 0.4  # labels at the left edge or next to the amounts
+    for key, amount in [*extras, ("total", None)]:
+        last, bold = amount is None, amount is None and rng.random() < 0.7
+        pg.text(left if apart else third, y, pg.say(key), size + 3 * last, bold=bold, right=not apart)
+        pg.text(right, y, cash(f["total"] if last else amount), size + 3 * last, "TOTAL" if last else "O", bold=bold, right=True)
+        y += 46
+    return y - 46
+
+
 def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
     k = int(lang == "bn")
     pg = Page(rng, lang, 1000, 620 + 74 * len(f["lines"]) + 46 * 3 * bool(f.get("tax") or f.get("discount")))
@@ -172,7 +237,9 @@ def draw_bill(f: dict, layout: str, lang: str, rng: random.Random) -> Drawn:
             end = pg.text(x, y, text, 24)
         pg.text(end + 5, y, value, 24, label)
 
-    if layout in "ABD":
+    if layout == "R":
+        y = random_layout(pg, f, k, dt, cash, pair, extras, rng)
+    elif layout in "ABD":
         if layout == "A":
             pg.text(60, 90, f["supplier"][k], 38, "SUPPLIER", bold=True)
             pg.text(60, 128, f["place"][k], 22)
@@ -290,8 +357,9 @@ def badly_photographed(d: Drawn, rng: random.Random) -> Image.Image:
     return big.rotate(rng.choice([0, 0, 0, 90, 180, 270]), expand=True)
 
 
-def bill(seed: int, test: bool) -> Drawn:
-    rng = random.Random(f"{'test' if test else 'train'}-{seed}")
-    d = draw_bill(facts(rng, test), rng.choice(TEST_LAYOUTS if test else TRAIN_LAYOUTS), rng.choice(("en", "bn")), rng)
+def bill(seed: int, test: bool | str) -> Drawn:
+    """test: True for the test layouts, False for the three training layouts, "R" for a new training layout each time."""
+    rng = random.Random(f"{'varied' if test == 'R' else 'test' if test else 'train'}-{seed}")
+    d = draw_bill(facts(rng, test is True), "R" if test == "R" else rng.choice(TEST_LAYOUTS if test else TRAIN_LAYOUTS), rng.choice(("en", "bn")), rng)
     d.image = photograph(d, rng)
     return d

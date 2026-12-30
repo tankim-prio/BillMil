@@ -20,6 +20,8 @@ LABELS = {
     "total": ["total", "মোট", "সর্বমোট"],
     "vat": ["vat", "tax", "ভ্যাট", "কর"],
     "discount": ["discount", "ছাড়"],
+    "qty_column": ["qty", "quantity", "পরিমাণ", "সংখ্যা"],
+    "price_column": ["price", "rate", "দাম", "দর"],
     "part": ["subtotal", "sub", "উপমোট", "vat", "tax", "ভ্যাট", "কর", "discount", "ছাড়"],
     "title": ["invoice", "bill", "memo", "cash", "receipt", "বিল", "চালান", "ক্যাশ", "মেমো", "রসিদ"],
     "header": ["item", "description", "particulars", "qty", "quantity", "price", "rate", "unit", "amount", "total", "sl",
@@ -228,7 +230,10 @@ def parse(words: list[Word]) -> ReadBill:
             if extras[kind] is None and has(rows[i], kind) and not has(rows[i], "total"):
                 extras[kind] = amounts[-1]
 
-    bill.lines, signs = _solve(_table(rows[start:end]))
+    table = _table(rows[start:end])
+    if header is not None and _price_first(rows[header]):
+        table = [(item, [*t[:-3], t[-2], t[-3], t[-1]] if len(t) >= 3 else t) for item, t in table]
+    bill.lines, signs = _solve(table)
     if not _total(bill, totals, extras, signs):
         bill.doubt.append("total")
     for name in ("supplier", "bill_no", "date"):
@@ -279,6 +284,12 @@ def _supplier(rows: list[list[Word]]) -> str:
         if height > size * 1.05 and sum(len(plain(w.text)) for w in name) >= 3:
             best, size = " ".join(w.text for w in name), height
     return best
+
+
+def _price_first(header: list[Word]) -> bool:
+    """Some bills print the price before the quantity."""
+    at = [next((w.x0 for w in header if is_label(w.text, k)), None) for k in ("qty_column", "price_column")]
+    return None not in at and at[1] < at[0]
 
 
 def _table(rows: list[list[Word]]) -> list[tuple[str, list[str]]]:

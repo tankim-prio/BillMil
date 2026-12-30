@@ -31,7 +31,7 @@ CORD = {"menu.nm": "ITEM", "menu.cnt": "QTY", "menu.unitprice": "PRICE", "menu.p
 
 
 def made_up(name: str) -> list[tuple[list[Word], list[str]]]:
-    return [([Word(*w[:6]) for w in r["words"]], [w[6] for w in r["words"]]) for r in rows(name)]
+    return [([Word(*w[:6], *w[7:]) for w in r["words"]], [w[6] for w in r["words"]]) for r in rows(name)]
 
 
 def cord(split: str) -> list[tuple[list[Word], list[str]]]:
@@ -133,7 +133,7 @@ def score_bills(read, name: str) -> dict:
         s, missed = Score(), 0
         for r in rows(name):
             if lang in ("all", r["truth"]["lang"]):
-                bill, before = read([Word(*w[:6]) for w in r["words"]]), s.perfect
+                bill, before = read([Word(*w[:6], *w[7:]) for w in r["words"]]), s.perfect
                 s.add(facts(bill), true_facts(r["truth"]))
                 missed += s.perfect == before and not flagged(bill)
         out[lang] = {**s.report(), "wrong_without_warning": missed}

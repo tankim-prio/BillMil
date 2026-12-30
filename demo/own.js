@@ -5,7 +5,8 @@ const Own = (() => {
   const CDN = 'https://cdn.jsdelivr.net/npm/';
   const PDF = `${CDN}pdfjs-dist@6.5.438/build/`;
   const MOST_BYTES = 10_000_000, MOST_PAGES = 5;
-  let worker = null, progress = () => {};
+  const BOTH = ['eng', 'ben'];
+  let worker = null, knows = '', progress = () => {};
 
   const load = () => new Promise((done, fail) => {
     if (window.Tesseract) { done(); return; }
@@ -15,12 +16,14 @@ const Own = (() => {
     s.onload = done; s.onerror = () => fail(new Error('offline'));
     document.head.append(s);
   });
-  async function engine() {
+  /* One reading engine for everything. For the second look it switches to one language: with both it adds digits that are not there. */
+  async function engine(languages = BOTH, allowed = '') {
     if (!worker) {
       await load();
-      worker = await window.Tesseract.createWorker(['eng', 'ben'], 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
-      await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
-    }
+      worker = await window.Tesseract.createWorker(languages, 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
+    } else if (knows !== languages.join()) await worker.reinitialize(languages, 1);
+    knows = languages.join();
+    await worker.setParameters({ tessedit_pageseg_mode: allowed ? '6' : '4', preserve_interword_spaces: allowed ? '0' : '1', tessedit_char_whitelist: allowed });
     return worker;
   }
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -59,27 +62,135 @@ const Own = (() => {
     return { angle: onSide ? turned : angle, onSide, fill: `rgb(${Array(3).fill(Math.round(light / (a.data.length / 4))).join()})` };
   }
   const sense = (words) => words.filter((w) => w.text.length >= 3 && w.confidence >= 60).reduce((n, w) => n + w.confidence, 0);
+  /* Text that is upside down still gives words, but OCR is not sure of them */
+  const strange = (words) => sense(words) < 600 || words.reduce((n, w) => n + w.confidence, 0) < 75 * words.length;
+  /* A photo of a bill made to look like a scan, as in billmil/reading/photo.py */
+  function pixels(image, w, h) {
+    const c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high'; g.drawImage(image, 0, 0, c.width, c.height);
+    return { c, g, w: c.width, h: c.height, data: g.getImageData(0, 0, c.width, c.height) };
+  }
+  const greys = ({ data: { data }, w, h }) => Float32Array.from({ length: w * h }, (_, i) => 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
+  function threshold(a) {  // Otsu: the grey value that splits the picture best into dark and bright
+    const n = new Array(256).fill(0);
+    a.forEach((v) => { n[Math.min(255, Math.floor(v))] += 1; });
+    const all = a.length, sum = n.reduce((s, x, i) => s + x * i, 0);
+    let below = 0, value = 0, best = 0, most = -1;
+    n.forEach((x, i) => {
+      below += x; value += x * i;
+      if (below && below < all) { const gap = below * (all - below) * (value / below - (sum - value) / (all - below)) ** 2; if (gap > most) { most = gap; best = i; } }
+    });
+    return best;
+  }
+  const middle = (xs) => { const s = Float32Array.from(xs).sort(); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
+  /* The four corners of the sheet, clockwise from the top left. null when there is no clear sheet on a darker table. */
+  function findPaper(image, w, h) {
+    const k = Math.min(1, 300 / Math.max(w, h)), small = pixels(image, w * k, h * k), a = greys(small), cut = threshold(a), spots = [];
+    a.forEach((v, i) => { if (v > cut) spots.push([i % small.w, Math.floor(i / small.w)]); });
+    if (spots.length <= 0.3 * a.length || spots.length >= 0.97 * a.length) return null;
+    const least = (f) => spots.reduce((p, q) => (f(q) < f(p) ? q : p));
+    const corners = [least(([x, y]) => x + y), least(([x, y]) => y - x), least(([x, y]) => -x - y), least(([x, y]) => x - y)];
+    const inside = [], outside = [];
+    a.forEach((v, i) => {
+      const x = i % small.w, y = Math.floor(i / small.w);
+      const ok = corners.every(([x0, y0], n) => { const [x1, y1] = corners[(n + 1) % 4]; return (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0; });
+      (ok ? inside : outside).push(v);
+    });
+    const share = (xs) => xs.filter((v) => v > cut).length / xs.length, full = inside.length / a.length;
+    if (full < 0.3 || full > 0.97 || share(inside) < 0.8 || share(outside) > 0.12 || middle(inside) < 1.25 * middle(outside) + 5) return null;
+    return corners.map(([x, y]) => [(x + 0.5) * w / small.w, (y + 0.5) * h / small.h]);
+  }
+  /* Stretches the sheet back to a rectangle */
+  function unslant(image, w, h, corners) {
+    const far = corners.map(([x, y], i) => Math.hypot(x - corners[(i + 1) % 4][0], y - corners[(i + 1) % 4][1]));
+    const W = Math.round((far[0] + far[2]) / 2), H = Math.round((far[1] + far[3]) / 2), rows = [];
+    [[0, 0], [W, 0], [W, H], [0, H]].forEach(([u, v], i) => { const [x, y] = corners[i]; rows.push([u, v, 1, 0, 0, 0, -u * x, -v * x, x], [0, 0, 0, u, v, 1, -u * y, -v * y, y]); });
+    for (let i = 0; i < 8; i += 1) {  // eight equations with eight unknowns
+      const p = rows.slice(i).reduce((m, r, n) => (Math.abs(r[i]) > Math.abs(rows[m][i]) ? n + i : m), i);
+      [rows[i], rows[p]] = [rows[p], rows[i]];
+      rows.forEach((r, n) => { if (n !== i) { const f = r[i] / rows[i][i]; for (let j = i; j < 9; j += 1) r[j] -= f * rows[i][j]; } });
+    }
+    const m = rows.map((r, i) => r[8] / r[i]), from = pixels(image, w, h), c = canvas(W, H), g = c.getContext('2d'), to = g.createImageData(c.width, c.height), s = from.data.data;
+    for (let v = 0, o = 0; v < c.height; v += 1) {
+      for (let u = 0; u < c.width; u += 1, o += 4) {
+        const z = m[6] * (u + 0.5) + m[7] * (v + 0.5) + 1;
+        const x = Math.min(Math.max((m[0] * (u + 0.5) + m[1] * (v + 0.5) + m[2]) / z - 0.5, 0), from.w - 1.001), y = Math.min(Math.max((m[3] * (u + 0.5) + m[4] * (v + 0.5) + m[5]) / z - 0.5, 0), from.h - 1.001);
+        const [a, b] = [Math.floor(x), Math.floor(y)], [p, q] = [x - a, y - b], i = (b * from.w + a) * 4, below = i + from.w * 4;
+        for (let k = 0; k < 3; k += 1) to.data[o + k] = (s[i + k] * (1 - p) + s[i + 4 + k] * p) * (1 - q) + (s[below + k] * (1 - p) + s[below + 4 + k] * p) * q;
+        to.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(to, 0, 0);
+    return c;
+  }
+  /* Makes the paper white everywhere, when the photo is dark or has a shadow */
+  function evenLight(image, w, h) {
+    const tiny = pixels(image, Math.max(1, Math.floor(w / 40)), Math.max(1, Math.floor(h / 40))), sorted = greys(tiny).sort(), at = (k) => sorted[Math.round((sorted.length - 1) * k)];
+    if (at(0.1) > 0.8 * at(0.9) && at(0.9) > 170) return image;
+    const page = pixels(image, w, h), paper = greys(pixels(tiny.c, w, h)), d = page.data.data;
+    greys(page).forEach((v, i) => { const x = Math.min(255, v * 235 / Math.max(paper[i], 1)); d[i * 4] = x; d[i * 4 + 1] = x; d[i * 4 + 2] = x; });
+    page.g.putImageData(page.data, 0, 0);
+    return page.c;
+  }
+  const LINE = 46;  // height of a number on the sheet for the second look
+  /* Copies the words onto a white sheet, one below the other, and reads it with only some letters allowed */
+  async function sheet(image, width, height, words, language, allowed) {
+    const step = LINE * 2, c = canvas(1000, step * words.length + 40), g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    words.forEach((w, n) => {
+      const high = w.y1 - w.y0, x = Math.max(0, Math.floor(w.x0 - high * 0.15)), y = Math.max(0, Math.floor(w.y0 - high * 0.2));
+      const cw = Math.min(width, Math.floor(w.x1 + high * 0.15) + 1) - x, ch = Math.min(height, Math.floor(w.y1 + high * 0.2) + 1) - y;
+      if (cw < 1 || ch < 1) return;
+      const wide = Math.min(Math.max(Math.round(cw * LINE / ch), 1), 900), top = 20 + n * step + LINE / 2;
+      g.drawImage(image, x, y, cw, ch, 40, top, wide, LINE);
+      const part = g.getImageData(40, top, wide, LINE), a = greys({ data: part, w: wide, h: LINE }), dark = a.reduce((p, q) => Math.min(p, q)), light = a.reduce((p, q) => Math.max(p, q));
+      a.forEach((v, i) => { const s = 255 * (v - dark) / Math.max(light - dark, 1); part.data[i * 4] = s; part.data[i * 4 + 1] = s; part.data[i * 4 + 2] = s; });
+      g.putImageData(part, 40, top);
+    });
+    const { data } = await (await engine([language], allowed)).recognize(c, {}, { blocks: true, text: false }), out = words.map(() => ['', 100]);
+    for (const w of wordsOf(data)) {
+      const n = Math.floor(((w.bbox.y0 + w.bbox.y1) / 2 - 20) / step);
+      if (out[n]) out[n] = [out[n][0] + w.text.trim(), Math.min(out[n][1], w.confidence)];
+    }
+    return out;
+  }
+  async function lookAgain(image, width, height, words) {
+    const pick = Reader.numbersIn(words);
+    if (!pick.length) return words;
+    const digits = Reader.scriptOf(words), out = [...words], codes = pick.filter((i) => Reader.isCode(words[i].text));
+    const seen = await sheet(image, width, height, pick.map((i) => words[i]), digits[0] === '0' ? 'eng' : 'ben', `${digits},./-`);
+    const letters = codes.length ? await sheet(image, width, height, codes.map((i) => words[i]), 'eng', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789') : [];
+    pick.forEach((i, n) => { out[i] = Reader.secondOpinion(words[i], ...seen[n], digits, codes.includes(i) ? letters[codes.indexOf(i)][0] : ''); });
+    return out;
+  }
+  const wordsOf = (data) => (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim());
   async function ocr(image, width, height, wide) {
     const scale = Math.min(Math.max(1, wide / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
     const c = canvas(width * scale, height * scale);
     c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
     const { data } = await (await engine()).recognize(c, {}, { blocks: true, text: false });
-    return (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim())
-      .map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale, confidence: w.confidence }));
+    return wordsOf(data).map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale, confidence: w.confidence }));
   }
   /* image: anything that a canvas can draw. Also works when the photo is tilted, on its side or upside down. */
   async function readImage(image, width, height, top = 0) {
+    const shrink = Math.min(1, 3000 / Math.max(width, height));
+    if (shrink < 1) { const c = pixels(image, width * shrink, height * shrink); [image, width, height] = [c.c, c.w, c.h]; }
+    const corners = findPaper(image, width, height);
+    if (corners) { image = unslant(image, width, height, corners); [width, height] = [image.width, image.height]; }
+    image = evenLight(image, width, height);
     const { angle, onSide, fill } = straighten(image, width, height), tilted = Math.abs(angle) >= 0.5, wide = tilted ? 1700 : 1400;
     let page = image, [w, h] = [width, height];
     const by = (degrees) => { page = turn(page, w, h, degrees, fill); [w, h] = [page.width, page.height]; };
     if (onSide) by(90);
     if (tilted) by(angle);
     let words = await ocr(page, w, h, wide);
-    if (onSide || sense(words) < 600) {
+    if (onSide || strange(words)) {
+      const first = page;
       by(180);
       const again = await ocr(page, w, h, wide);
-      if (sense(again) > sense(words)) words = again;
+      if (sense(again) > sense(words)) words = again; else page = first;
     }
+    words = await lookAgain(page, w, h, words);
     return words.map((x) => ({ ...x, y0: x.y0 + top, y1: x.y1 + top }));
   }
   async function readPdf(file) {

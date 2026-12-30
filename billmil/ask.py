@@ -1,8 +1,8 @@
 """Typed questions in Bangla and English.
 
 A question about bills becomes one of a few fixed, read-only SQL queries. Any
-other question searches the payment rules and answers with the matching rule.
-If nothing fits, it says so. demo/ask.js holds the same matching for the browser.
+other question searches the payment rules and answers with the matching rule. A question
+that neither finds is compared with example questions. If nothing fits, it says so. demo/ask.js holds the same matching for the browser.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from .link import _key, likeness
 DATA = Path(__file__).resolve().parent.parent / "data"
 EDGE = "[^\\w\u09bc-\u09cd\u0981-\u0983\u09d7]"  # not part of a word; Python does not count Bangla vowel signs as word characters
 LEAST = 3.2  # a rule scoring lower than this is not an answer
+ALIKE = 0.3  # an example question less similar than this does not count
 
 
 @lru_cache
@@ -106,7 +107,49 @@ def find_supplier(question: str, names: dict[str, list[str]]) -> str | None:
     return best
 
 
-def understand(question: str, names: dict[str, list[str]]) -> dict:
+def pieces(question: str) -> Counter:
+    """All runs of 2 to 4 letters inside words, so that small spelling differences and endings matter little."""
+    words = (f" {w} " for w in re.split(r"[\s,.?!।;:]+", clean(question)) if w)
+    return Counter(w[i:i + n] for w in words for n in (2, 3, 4) for i in range(len(w) - n + 1))
+
+
+@lru_cache
+def _examples() -> tuple[list, dict, float]:
+    asked = [(kind, pieces(q)) for kind, questions in settings()["examples"].items() for q in questions]
+    seen = Counter(p for _, found in asked for p in found)
+    rare = {p: math.log((len(asked) + 1) / (n + 1)) + 1 for p, n in seen.items()}
+    never = math.log(len(asked) + 1) + 1
+    return [(kind, _weigh(found, rare, never)) for kind, found in asked], rare, never
+
+
+def _weigh(found: Counter, rare: dict, never: float) -> dict[str, float]:
+    v = {p: (1 + math.log(n)) * rare.get(p, never) for p, n in found.items()}
+    size = math.sqrt(sum(x * x for x in v.values())) or 1.0
+    return {p: x / size for p, x in v.items()}
+
+
+def closest(question: str) -> tuple[str, float]:
+    """The kind of the most similar example question in data/ask.json, and how similar it is (0 to 1)."""
+    examples, rare, never = _examples()
+    mine = _weigh(pieces(question), rare, never)
+    kind, like = "unknown", 0.0
+    for k, v in examples:
+        s = sum(x * v.get(p, 0.0) for p, x in mine.items())
+        if s > like + 1e-9:
+            kind, like = k, s
+    return kind, like
+
+
+def answer_for(kind: str, supplier: str | None) -> dict:
+    """The kind of an example question, as an answer of understand()."""
+    if kind == "unknown":
+        return {"kind": "unknown", "supplier": None}
+    if supplier and kind != "paid":
+        return {"kind": "supplier", "supplier": supplier}
+    return {"kind": "policy", "supplier": None, "rules": [int(kind[5:])]} if kind.startswith("rule-") else {"kind": kind, "supplier": supplier}
+
+
+def understand(question: str, names: dict[str, list[str]], examples: bool = True) -> dict:
     """{kind, supplier} or {kind: 'policy', rules} or {kind: 'unknown'}."""
     q, supplier = clean(question), find_supplier(question, names)
     for intent in settings()["intents"]:
@@ -116,7 +159,8 @@ def understand(question: str, names: dict[str, list[str]]) -> dict:
     found = search(words, [p for p in _policy() if p["lang"] == language(question)])
     if found and found[0][0] >= LEAST and covered(words, found[0][1]) >= 0.4:
         return {"kind": "policy", "supplier": None, "rules": [p["number"] for s, p in found[:2] if s >= found[0][0] * 0.7]}
-    return {"kind": "unknown", "supplier": None}
+    kind, like = closest(question) if examples else ("unknown", 0.0)
+    return answer_for(kind if like >= ALIKE else "unknown", supplier)
 
 
 # The only SQL that a question can run. Values are always bound, never pasted into the text.

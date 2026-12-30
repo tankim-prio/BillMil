@@ -10,12 +10,14 @@ const Reader = (() => {
     total: ['total', 'মোট', 'সর্বমোট'],
     vat: ['vat', 'tax', 'ভ্যাট', 'কর'],
     discount: ['discount', 'ছাড়'],
+    qty_column: ['qty', 'quantity', 'পরিমাণ', 'সংখ্যা'],
+    price_column: ['price', 'rate', 'দাম', 'দর'],
     part: ['subtotal', 'sub', 'উপমোট', 'vat', 'tax', 'ভ্যাট', 'কর', 'discount', 'ছাড়'],
     title: ['invoice', 'bill', 'memo', 'cash', 'receipt', 'বিল', 'চালান', 'ক্যাশ', 'মেমো', 'রসিদ'],
     header: ['item', 'description', 'particulars', 'qty', 'quantity', 'price', 'rate', 'unit', 'amount', 'total', 'sl',
       'পণ্য', 'বিবরণ', 'পরিমাণ', 'সংখ্যা', 'দাম', 'দর', 'টাকা', 'মূল্য', 'ক্রম'],
   };
-  const SURE = 75;
+  const SURE = 75, OR = '‖';  // OR stands between two readings of the same number
   const LOOKALIKE = { 8: '4', G: '5', b: '8', 9: '7' }, OTHERWAY = { '৪': '8', '৭': '9' };
   const latin = (s) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
   const trim = (s, set) => { let a = 0, b = s.length; while (a < b && set.includes(s[a])) a += 1; while (b > a && set.includes(s[b - 1])) b -= 1; return s.slice(a, b); };
@@ -35,7 +37,7 @@ const Reader = (() => {
 
   /* Money is in paisa (1/100 taka), so it is always a whole number. */
   function money(text) {
-    let t = trim(latin(text), ' :;|').replace(/^(tk\.?|bdt|[xbv]|[^\p{L}\p{N}_.])+/iu, '').replace(/(\/-|\/|=|-)+$/, '');
+    let t = trim(latin(text.split(OR)[0]), ' :;|').replace(/^8?[টঠ৳](?=\d)/, '').replace(/^(tk\.?|bdt|[xbv]|[^\p{L}\p{N}_.])+/iu, '').replace(/(\/-|\/|=|-)+$/, '');
     if (t.length > 0 && (t.match(/\d/g) || []).length * 2 >= chars(t)) t = t.replace(/[Oo]/g, '0').replace(/l/g, '1');
     if (!/^\d[\d,]*(\.\d{1,2})?$/.test(t)) return null;
     const [whole, cents = ''] = t.replace(/,/g, '').split('.');
@@ -45,10 +47,13 @@ const Reader = (() => {
     const d = String(Math.floor(v / 100));
     return d.length > 1 && '568'.includes(d[0]) && d[1] !== '0' ? Number(d.slice(1)) * 100 + (v % 100) : null;
   }
-  function choices(text) {
-    const found = [money(text)];
+  function choices(both) {
+    const [text, second = ''] = both.split(OR);
+    let found = [money(text)];
+    if (second && money(second) !== null) found = found.concat(choices(second));
     if (/[0-9A-Za-z]/.test(text)) { const other = money(text.replace(/[8Gb9]/g, (c) => LOOKALIKE[c])); if (other !== null) found.push(other); }
     if (/[0-9]/.test(text)) { const other = money(text.replace(/[৪৭]/g, (c) => OTHERWAY[c])); if (other !== null) found.push(other); }
+    if (text.includes('০৪')) { const other = money(text.replaceAll('০৪', '৫')); if (other !== null) found.push(other); }
     return unique(found.concat(found.map(withoutSign).filter((v) => v !== null)));
   }
   function signFirst(text) { const v = choices(text); return unique(v.map(withoutSign).filter((x) => x !== null).concat(v)); }
@@ -95,15 +100,16 @@ const Reader = (() => {
   function splitTimes(words) {
     const out = [];
     for (const w of words) {
-      const hit = /^(\d+)[xX×](৳?[\d,.]*(?:\/-)?)$/.exec(latin(w.text));
+      const hit = /^(\d+)[xX×%](৳?[\d,.]*(?:\/-)?)$/.exec(latin(w.text));
       if (hit) {
         const cut = w.x0 + ((w.x1 - w.x0) * (hit[1].length + 0.5)) / chars(w.text);
-        out.push({ ...w, text: hit[1], x1: cut });
-        if (hit[2]) out.push({ ...w, text: hit[2], x0: cut + 1 });
+        out.push({ ...w, text: hit[1], x1: cut, other: '' });
+        if (hit[2]) out.push({ ...w, text: hit[2], x0: cut + 1, other: '' });
       } else out.push(w);
     }
     return out;
   }
+  const readings = (w) => (w.other ? `${w.text}${OR}${w.other}` : w.text);
   function supplierOf(rows) {
     let best = '', size = 0;
     for (const row of rows) {
@@ -118,7 +124,7 @@ const Reader = (() => {
   function tableOf(rows) {
     const out = []; let name = '';
     for (const row of rows) {
-      const numbers = row.filter((w) => money(w.text) !== null).map((w) => w.text);
+      const numbers = row.filter((w) => money(w.text) !== null).map(readings);
       const words = row.filter((w) => money(w.text) === null && chars(plain(w.text)) > 1).map((w) => w.text);
       if (numbers.length >= 2) { out.push([words.join(' ') || name, numbers]); name = ''; } else if (words.length) name = words.join(' ');
     }
@@ -147,6 +153,19 @@ const Reader = (() => {
     if (signs) others = others.filter((o) => withoutSign(o[1]) !== price || withoutSign(o[2]) !== amount);
     return [{ item, quantity: quantity / 100, price, amount, doubt: others.length ? ['price'] : [] }, best.sign];
   }
+  /* One of the three numbers was misread: the one that needs the fewest changed digits to make the sum right */
+  function nearest(quantities, prices, amounts) {
+    let best = null;
+    for (const q of quantities) for (const p of prices) for (const a of amounts) {
+      const tries = [['quantity', q, p ? a * 100 / p : 0], ['price', p, q ? a * 100 / q : 0], ['amount', a, q * p / 100]];
+      for (const [name, read, right] of tries) {
+        if (right < 1 || !Number.isInteger(right) || (name !== 'amount' && right % (name === 'quantity' ? 50 : 100))) continue;
+        const cost = [distance(String(read), String(right)), { price: 0, quantity: 1, amount: 2 }[name]];
+        if (cost[0] <= 1 && (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1]))) best = { cost, name, v: { quantity: q, price: p, amount: a, [name]: right } };
+      }
+    }
+    return best && { quantity: best.v.quantity / 100, price: best.v.price, amount: best.v.amount, doubt: [best.name] };
+  }
   function solve(table) {
     let solved = table.map(([item, texts]) => lineOf(item, texts.map(choices)));
     const signs = solved.some(([line, sign]) => line && sign);
@@ -155,6 +174,8 @@ const Reader = (() => {
       if (solved[n][0]) return solved[n][0];
       const options = texts.map((t) => (signs ? signFirst(t) : choices(t)));
       const price = options.at(-2)[0], amount = options.at(-1)[0];
+      const near = texts.length >= 3 && nearest(choices(texts.at(-3)), options.at(-2), options.at(-1));
+      if (near) return { item, ...near };
       for (const p of options.at(-2)) for (const a of options.at(-1)) {
         if (p && a % p === 0 && a / p > 0 && a / p <= 10000) return { item, quantity: a / p, price: p, amount: a, doubt: ['quantity'] };
       }
@@ -174,6 +195,45 @@ const Reader = (() => {
     return false;
   }
 
+  /* When OCR could not read "Order No", a number like PO-318 still tells what it is. A person must look. */
+  function codesWithoutLabel(bill, rows) {
+    for (const w of rows.flat()) {
+      const code = trim(latin(w.text), ' .:;,#|').toUpperCase();
+      if (/^[A-Z]{2,4}-\d{2,8}$/.test(code) && code !== bill.bill_no && code !== bill.order_no) {
+        const name = code.startsWith('PO-') ? 'order_no' : 'bill_no';
+        if (!bill[name]) { bill[name] = code; bill.doubt.push(name); }
+      }
+    }
+  }
+  /* The second look at the numbers, as in billmil/reading/words.py: OCR may answer with digits only */
+  const BANGLA = '০১২৩৪৫৬৭৮৯', LATIN = '0123456789', DATE_LIKE = /[\d০-৯]+[-/.][\d০-৯]+[-/.][\d০-৯]+/;
+  const isCode = (t) => t.includes('-') && !DATE_LIKE.test(t) && !t.endsWith('-');
+  function scriptOf(words) {
+    const clean = [...words.filter((w) => w.confidence >= 80).map((w) => w.text).join('')];
+    return clean.filter((c) => BANGLA.includes(c)).length > clean.filter((c) => LATIN.includes(c)).length ? BANGLA : LATIN;
+  }
+  /* Which words are looked at again: numbers, and short unsure words where numbers usually are */
+  function numbersIn(words) {
+    const left = Math.min(...words.map((w) => w.x0)), right = Math.max(...words.map((w) => w.x1));
+    return words.map((_, i) => i).filter((i) => {
+      const w = words[i];
+      return /[\d০-৯]/.test(w.text) || (w.confidence < 70 && chars(w.text) <= 4 && !w.text.endsWith(':') && w.x0 > left + 0.3 * (right - left));
+    });
+  }
+  function secondOpinion(w, seen, sure, digits, code = '') {
+    if (code || isCode(w.text)) {
+      const first = /^[^\p{L}\p{N}_]*([A-Z]{1,4})[-—]/u.exec(w.text) || /^([A-Z]{1,4})-/.exec(code);
+      const number = trim(seen.split('-').at(-1), ',./'), old = w.text.split('-').at(-1).replace(/[^\d০-৯]/g, '');
+      if (!first || !/^[\d০-৯]+$/.test(number)) return w;
+      const same = latin(number) === latin(old);
+      return { ...w, text: `${first[1]}-${number}`, confidence: same ? Math.max(w.confidence, 80) : Math.min(w.confidence, 60) };
+    }
+    const text = trim(seen, ',./-');
+    if (!/[\d০-৯]/.test(text) || text === w.text || DATE_LIKE.test(w.text)) return w;
+    if (!/^[^\p{L}\p{N}\p{M}_]*[\d০-৯,.]+(?:\/-)?$/u.test(w.text)) return sure >= 40 ? { ...w, text, confidence: Math.min(sure, 70), other: w.text } : w;
+    const mixed = [...w.text].some((c) => /[\d০-৯]/.test(c) && !digits.includes(c));
+    return mixed || sure > w.confidence ? { ...w, text, other: w.text } : { ...w, other: text };
+  }
   function parse(words) {
     const rows = rowsOf(splitTimes(words));
     const bill = { supplier: '', bill_no: '', order_no: '', date: '', total: null, tax: 0, discount: 0, lines: [], doubt: [] };
@@ -193,24 +253,30 @@ const Reader = (() => {
       }
       if (found) lastFact = i;
     }
+    codesWithoutLabel(bill, rows.slice(0, header !== null ? header : lastFact + 2));
     const start = header !== null ? header + 1 : lastFact + 1;
     bill.supplier = supplierOf(rows.slice(0, header !== null ? header : Math.max(start, 3)));
     let end = rows.length;
     const totals = [], extras = { vat: null, discount: null };
     const has = (row, kind) => row.some((w) => w.text.split(/[^\p{L}\p{N}_\u0980-\u09ff]+/u).some((part) => part && isLabel(part, kind)));
     for (let i = start; i < rows.length; i += 1) {
-      const amounts = rows[i].filter((w) => money(w.text) !== null).map((w) => w.text), part = has(rows[i], 'part'), total = has(rows[i], 'total');
+      const amounts = rows[i].filter((w) => money(w.text) !== null).map(readings), part = has(rows[i], 'part'), total = has(rows[i], 'total');
       if (part || (amounts.length && total)) end = Math.min(end, i);
       if (!amounts.length) continue;
       if (!part && total) totals.push(amounts.at(-1));
       for (const kind of Object.keys(extras)) if (extras[kind] === null && has(rows[i], kind) && !total) extras[kind] = amounts.at(-1);
     }
-    const [lines, signs] = solve(tableOf(rows.slice(start, end)));
+    let table = tableOf(rows.slice(start, end));
+    if (header !== null) {
+      const [qty, price] = ['qty_column', 'price_column'].map((k) => rows[header].find((w) => isLabel(w.text, k)));
+      if (qty && price && price.x0 < qty.x0) table = table.map(([item, x]) => [item, x.length >= 3 ? [...x.slice(0, -3), x.at(-2), x.at(-3), x.at(-1)] : x]);
+    }
+    const [lines, signs] = solve(table);
     bill.lines = lines;
     if (!setTotal(bill, totals, extras, signs)) bill.doubt.push('total');
     for (const name of ['supplier', 'bill_no', 'date']) if (!bill[name]) bill.doubt.push(name);
     return bill;
   }
-  return { parse, money, distance };
+  return { parse, money, distance, isCode, scriptOf, numbersIn, secondOpinion };
 })();
 if (typeof module !== 'undefined') module.exports = Reader;

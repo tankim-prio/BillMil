@@ -23,7 +23,7 @@ def rows(name: str) -> list[dict]:
 
 
 def words(row: dict) -> list[Word]:
-    return [Word(*w[:6]) for w in row["words"]]
+    return [Word(*w[:6], *w[7:]) for w in row["words"]]
 
 
 def flagged(bill) -> bool:

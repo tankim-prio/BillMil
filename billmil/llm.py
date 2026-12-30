@@ -15,15 +15,16 @@ class LocalModel:
         self.name, self.embedder = name, embedder
         self.http = httpx.Client(base_url=url, timeout=timeout)
 
-    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
-        """Returns the reply: {"content": str, "tool_calls": [...]}."""
-        body = {"model": self.name, "messages": messages, "stream": False, "options": {"temperature": 0, "num_ctx": 4096}}
+    def chat(self, messages: list[dict], tools: list[dict] | None = None, form: dict | None = None) -> dict:
+        """Returns the reply: {"content": str, "tool_calls": [...]}. With form (a JSON schema) the reply always has that shape."""
+        body = {"model": self.name, "messages": messages, "stream": False, "think": False, "options": {"temperature": 0, "num_ctx": 4096}}
         if tools:
             body["tools"] = tools
+        if form:
+            body["format"] = form
         r = self.http.post("/api/chat", json=body)
         r.raise_for_status()
         return r.json()["message"]
-
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Meaning vectors of length 1, from a separate multilingual model."""
