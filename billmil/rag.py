@@ -1,9 +1,10 @@
-"""Answers a question about the payment rules: search, then write, then check (RAG).
+"""Answers a question about the payment rules: search, then choose, then quote (RAG).
 
-Search has two parts: words (BM25, see ask.py) and meaning (vectors from bge-m3).
-The local model writes an English answer from the rules that were found. The answer is
-used only if one of those rules holds every number and most of the words in it.
-Otherwise, and always in Bangla, the rule itself is the answer.
+Search has three parts: words (BM25, see ask.py), example questions, and meaning
+(vectors from bge-m3). The local model then chooses which sentences of the rule answer
+the question. It does not write the answer. When it did, one of its answers said to
+call the number on the request, which is the opposite of the rule
+(docs/rag-first-answers.json).
 """
 from __future__ import annotations
 
@@ -13,36 +14,10 @@ import re
 from . import ask
 
 LIKE = 0.60  # rules or example questions less similar than this do not count
-DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 
 
-def numbers(text: str) -> set[str]:
-    return {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", text.translate(DIGITS))}
-
-
-LINKING = set("yes no not so than more less because must only any this that these those they their there then also as at by or but from may cannot he she him her your us them was were been being would could which whether since".split())
-PROMPT = ("You explain a company's payment rules to its staff. Say in one or two short sentences what the rule means for the question. "
-          "Start with yes or no if the question asks for that. Keep the words and numbers of the rule and add nothing else.")
-
-
-def wrong_with(said: str, question: str, rule: dict) -> str:
-    """Why an answer must not be shown. An answer may only use words and numbers from the rule or the question."""
-    if not said or len(said) > 400:
-        return "the answer is empty or too long"
-    text = f"{rule['title']} {rule['text']}"
-    extra = numbers(said) - numbers(f"{text} {question}")
-    if extra:
-        return f"these numbers are not in the rule: {', '.join(sorted(extra))}"
-    plain = " ".join(w for w in re.findall(r"[\w,.%-]+", said) if w.lower().strip(",.") not in LINKING)
-    if ask.covered(plain, {"title": question, "text": text}) < 0.7 or ask.covered(plain, rule) < 0.4:
-        return "too many words are not in the rule"
-    return ""
-
-
-KINDS = {  # what the local model may answer when it sorts a question
-    "stuck": "bills that have a problem, are blocked or do not match", "pay": "bills that are correct and can be paid now",
-    "risk": "which bill or supplier charges too much or could lose us money", "due": "bills or money that must be paid soon",
-    "paid": "bills and payments that are already done", "supplier": "the bills of one supplier that is named", "unknown": "anything else, not about bills or buying"}
+def sentences(text: str) -> list[str]:
+    return [x.strip() for x in re.findall(r"[^.।]+(?:[.।]|$)", text) if x.strip()]
 
 
 class Answers:
@@ -88,36 +63,19 @@ class Answers:
             return {"kind": asked[1], "supplier": supplier}
         return {"kind": "policy", "supplier": None, "rules": [rules[0][1]]}
 
-    def sort_out(self, question: str) -> str:
-        """The local model picks the kind of a question from a fixed list. Its answer can only be one of the names."""
-        rules = {f"rule-{p['number']}": p["title"].lower() + ": " + p["text"] for p in ask.load_policy() if p["lang"] == "en"}
-        choices = {**KINDS, **rules}
-        listed = "\n".join(f"{name} = {what}" for name, what in choices.items())
-        said = self.model.chat([
-            {"role": "system", "content": f"Sort a question from the accounts office. The question is in English or Bangla. Choose the one name that fits best.\n{listed}"},
-            {"role": "user", "content": question}],
-            form={"type": "object", "properties": {"name": {"type": "string", "enum": list(choices)}}, "required": ["name"]})["content"]
+    def pick(self, question: str, rule: dict) -> list[str]:
+        """The sentences of the rule that answer the question, word for word. Empty when the model gives no usable choice."""
+        parts = sentences(rule["text"])
+        if not self.model or len(parts) < 2:
+            return []
+        listed = "\n".join(f"{n}. {x}" for n, x in enumerate(parts, 1))
         try:
-            name = json.loads(said)["name"]
-        except (ValueError, KeyError, TypeError):
-            return "unknown"
-        return name if name in choices else "unknown"
-
-    def write(self, question: str, rules: list[dict]) -> tuple[str | None, str]:
-        """(answer, why there is none). Only for English questions. The model gets one chance to correct itself."""
-        if not self.model or not rules or rules[0]["lang"] != "en":
-            return None, ""
-        rule = rules[0]
-        talk = [{"role": "system", "content": PROMPT},
-                {"role": "user", "content": f"Rule: {rule['title']}. {rule['text']}\n\nQuestion: {question}"}]
-        why = ""
-        for _ in range(2):
-            try:
-                said = self.model.chat(talk)["content"].strip()
-            except Exception:  # noqa: BLE001
-                return None, "the model did not answer"
-            why = wrong_with(said, question, rule)
-            if not why:
-                return f"{said} [{rule['number']}]", ""
-            talk += [{"role": "assistant", "content": said}, {"role": "user", "content": f"Not good: {why}. Answer again with the words and numbers of the rule."}]
-        return None, why
+            said = self.model.chat([
+                {"role": "system", "content": "You are given the numbered sentences of a payment rule and a question. Choose the fewest sentences that answer the question."},
+                {"role": "user", "content": f"Rule: {rule['title']}\n{listed}\n\nQuestion: {question}"}],
+                form={"type": "object", "properties": {"sentences": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1, "maximum": len(parts)}}},
+                      "required": ["sentences"]})["content"]
+            chosen = {n for n in json.loads(said)["sentences"] if isinstance(n, int) and 1 <= n <= len(parts)}
+        except Exception:  # noqa: BLE001  without the model, the whole rule is the answer
+            return []
+        return [x for n, x in enumerate(parts, 1) if n in chosen]

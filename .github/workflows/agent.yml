@@ -10,13 +10,12 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - {job: chat, model: "qwen2.5:3b"}
-          - {job: chat, model: "qwen3:4b"}
           - {job: chat, model: "gemma3:4b"}
           - {job: chat, model: "llama3.2:3b"}
           - {job: embed, model: "bge-m3"}

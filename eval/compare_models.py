@@ -18,29 +18,44 @@ SETS = {n: json.loads((ROOT / "eval" / f"{n}.json").read_text(encoding="utf-8"))
 
 
 def chat(model: LocalModel) -> dict:
-    kinds, rows, seconds = {}, [], []
+    kinds, rows, seconds, picking = {}, [], [], []
     model.chat([{"role": "user", "content": "Hello"}])  # loads the model, so that this is not part of the timing
     for name, asked in SETS.items():
         kinds[name] = []
         for q in asked:
             start = time.time()
-            kinds[name].append(rag.Answers(model).sort_out(q["q"]))
+            kinds[name].append(sort_out(model, q["q"]))
             seconds.append(time.time() - start)
         print(name, sum(got == wanted(q) or got in wanted(q) for got, q in zip(kinds[name], asked)), len(asked), flush=True)
-    writing = []
-    for name in ("questions_new", "questions_unseen"):
-        for q in SETS[name]:
-            if q["kind"] == "policy" and ask.language(q["q"]) == "en":
-                rules = [p for p in ask.load_policy() if p["number"] == q["rule"] and p["lang"] == "en"]
-                start = time.time()
-                tries, first = [], model.chat
-                model.chat = lambda *a, **k: (tries.append(first(*a, **k)["content"]), {"content": tries[-1]})[1]  # keeps what was refused too
-                said, why = rag.Answers(model).write(q["q"], rules)
-                model.chat = first
-                writing.append(time.time() - start)
-                rows.append({"question": q["q"], "rule": q["rule"], "answer": said, "why_not": why, "tries": tries})
-                print(json.dumps(rows[-1]), flush=True)
-    return {"kinds": kinds, "seconds_to_sort": round(statistics.median(seconds), 1), "seconds_to_write": round(statistics.median(writing), 1), "written": rows}
+    for q in SETS["questions_unseen"]:
+        if "sentences" in q:
+            rule = next(p for p in ask.load_policy() if p["number"] == q["rule"] and p["lang"] == ask.language(q["q"]))
+            parts, start = rag.sentences(rule["text"]), time.time()
+            got = [parts.index(x) + 1 for x in rag.Answers(model).pick(q["q"], rule)]
+            picking.append(time.time() - start)
+            rows.append({"question": q["q"], "picked": got, "right": set(q["sentences"]) <= set(got) <= set(q["sentences"] + q["also_fits"])})
+            print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
+    return {"kinds": kinds, "seconds_to_sort": round(statistics.median(seconds), 1), "seconds_to_pick": round(statistics.median(picking), 1), "picked": rows}
+
+
+KINDS = {  # what a model may answer when it sorts a question
+    "stuck": "bills that have a problem, are blocked or do not match", "pay": "bills that are correct and can be paid now",
+    "risk": "which bill or supplier charges too much or could lose us money", "due": "bills or money that must be paid soon",
+    "paid": "bills and payments that are already done", "supplier": "the bills of one supplier that is named", "unknown": "anything else, not about bills or buying"}
+
+
+def sort_out(model: LocalModel, question: str) -> str:
+    """The model picks the kind of a question from a fixed list. The app does not do this, because search by meaning does it better."""
+    choices = {**KINDS, **{f"rule-{p['number']}": p["title"].lower() + ": " + p["text"] for p in ask.load_policy() if p["lang"] == "en"}}
+    listed = "\n".join(f"{name} = {what}" for name, what in choices.items())
+    said = model.chat([
+        {"role": "system", "content": f"Sort a question from the accounts office. The question is in English or Bangla. Choose the one name that fits best.\n{listed}"},
+        {"role": "user", "content": question}],
+        form={"type": "object", "properties": {"name": {"type": "string", "enum": list(choices)}}, "required": ["name"]})["content"]
+    try:
+        return json.loads(said)["name"]
+    except (ValueError, KeyError, TypeError):
+        return "unknown"
 
 
 def wanted(q: dict) -> list[str]:
@@ -50,7 +65,8 @@ def wanted(q: dict) -> list[str]:
 
 def embed(model: LocalModel) -> dict:
     texts = sorted({q["q"] for asked in SETS.values() for q in asked} | {q for qs in ask.settings()["examples"].values() for q in qs}
-                   | {f"{p['title']}. {p['text']}" for p in ask.load_policy()})
+                   | {f"{p['title']}. {p['text']}" for p in ask.load_policy()}
+                   | {x for p in ask.load_policy() for x in rag.sentences(p["text"])})
     vectors = []
     for i in range(0, len(texts), 32):
         vectors += model.embed(texts[i:i + 32])
