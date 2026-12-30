@@ -122,6 +122,24 @@ const Reader = (() => {
     }
     return best;
   }
+  /* Some bills print the price before the quantity. null means that nothing on the bill tells which comes first. */
+  function priceFirst(header, rows) {
+    const [qty, price] = ['qty_column', 'price_column'].map((k) => header.find((w) => isLabel(w.text, k)));
+    if (qty && price) return price.x0 < qty.x0;
+    const marked = (w) => /৳|\/-|\.\d\d$/.test(latin(w.text));
+    let yes = 0, no = 0;
+    for (const row of rows) {
+      const places = row.map((_, i) => i).filter((i) => money(row[i].text) !== null).slice(-3);
+      if (places.length < 3) continue;
+      const a = row[places[0]], b = row[places[1]], label = qty || price;
+      let vote = null;
+      if (b.x0 - a.x1 < 1.5 || row.slice(places[0] + 1, places[1]).some((w) => /^[xX×%]$/.test(w.text) || chars(plain(w.text)) > 1)) vote = false;  // "20 x 35", or the name of the item stands between them
+      else if (marked(a) !== marked(b)) vote = marked(a);
+      else if (label) vote = (Math.abs(a.x1 - label.x1) < Math.abs(b.x1 - label.x1)) === (label === price);
+      if (vote === true) yes += 1; else if (vote === false) no += 1;
+    }
+    return yes + no ? yes > no : null;
+  }
   function tableOf(rows) {
     const out = []; let name = '';
     for (const row of rows) {
@@ -268,12 +286,13 @@ const Reader = (() => {
       for (const kind of Object.keys(extras)) if (extras[kind] === null && has(rows[i], kind) && !total) extras[kind] = amounts.at(-1);
     }
     let table = tableOf(rows.slice(start, end));
-    if (header !== null) {
-      const [qty, price] = ['qty_column', 'price_column'].map((k) => rows[header].find((w) => isLabel(w.text, k)));
-      if (qty && price && price.x0 < qty.x0) table = table.map(([item, x]) => [item, x.length >= 3 ? [...x.slice(0, -3), x.at(-2), x.at(-3), x.at(-1)] : x]);
-    }
+    const swapped = priceFirst(header !== null ? rows[header] : [], rows.slice(start, end));
+    if (swapped) table = table.map(([item, x]) => [item, x.length >= 3 ? [...x.slice(0, -3), x.at(-2), x.at(-3), x.at(-1)] : x]);
     const [lines, signs] = solve(table);
     bill.lines = lines;
+    if (swapped === null) {  // 20 × 35 and 35 × 20 give the same amount, so a person must say which one is the price
+      lines.forEach((x, i) => { if (table[i][1].length >= 3 && x.quantity * 100 !== x.price) x.doubt = unique([...x.doubt, 'quantity', 'price']); });
+    }
     if (!setTotal(bill, totals, extras, signs)) bill.doubt.push('total');
     for (const name of ['supplier', 'bill_no', 'date']) if (!bill[name]) bill.doubt.push(name);
     return bill;

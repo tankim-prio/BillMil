@@ -235,9 +235,14 @@ def parse(words: list[Word]) -> ReadBill:
                 extras[kind] = amounts[-1]
 
     table = _table(rows[start:end])
-    if header is not None and _price_first(rows[header]):
+    swapped = _price_first(rows[header] if header is not None else [], rows[start:end])
+    if swapped:
         table = [(item, [*t[:-3], t[-2], t[-3], t[-1]] if len(t) >= 3 else t) for item, t in table]
     bill.lines, signs = _solve(table)
+    if swapped is None:  # 20 × 35 and 35 × 20 give the same amount, so a person must say which one is the price
+        for x, (_, numbers) in zip(bill.lines, table):
+            if len(numbers) >= 3 and x.quantity * 100 != x.price:
+                x.doubt += [name for name in ("quantity", "price") if name not in x.doubt]
     if not _total(bill, totals, extras, signs):
         bill.doubt.append("total")
     for name in ("supplier", "bill_no", "date"):
@@ -290,10 +295,26 @@ def _supplier(rows: list[list[Word]]) -> str:
     return best
 
 
-def _price_first(header: list[Word]) -> bool:
-    """Some bills print the price before the quantity."""
-    at = [next((w.x0 for w in header if is_label(w.text, k)), None) for k in ("qty_column", "price_column")]
-    return None not in at and at[1] < at[0]
+def _price_first(header: list[Word], rows: list[list[Word]]) -> bool | None:
+    """Some bills print the price before the quantity. None means that nothing on the bill tells which comes first."""
+    qty, price = (next((w for w in header if is_label(w.text, k)), None) for k in ("qty_column", "price_column"))
+    if qty and price:
+        return price.x0 < qty.x0
+    marked = lambda w: bool(re.search(r"৳|/-|\.\d\d$", w.text.translate(DIGITS)))  # noqa: E731
+    votes = []
+    for row in rows:
+        places = [i for i, w in enumerate(row) if money(w.text) is not None][-3:]
+        if len(places) < 3:
+            continue
+        a, b = row[places[0]], row[places[1]]
+        if b.x0 - a.x1 < 1.5 or any(re.fullmatch(r"[xX×%]", w.text) or len(plain(w.text)) > 1 for w in row[places[0] + 1:places[1]]):
+            votes.append(False)  # "20 x 35", or the name of the item stands between them
+        elif marked(a) != marked(b):
+            votes.append(marked(a))
+        elif label := qty or price:
+            near_a = abs(a.x1 - label.x1) < abs(b.x1 - label.x1)
+            votes.append(near_a == (label is price))
+    return votes.count(True) > votes.count(False) if votes else None
 
 
 def _table(rows: list[list[Word]]) -> list[tuple[str, list[str]]]:
