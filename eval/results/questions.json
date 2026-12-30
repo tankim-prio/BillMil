@@ -3,44 +3,41 @@
   "questions": 73,
   "right": 72,
   "wrong": [
-   "what is the best phone to pay with"
+   "How much money do we need this month?"
   ]
  },
  "tuned_later": {
   "questions": 40,
-  "right": 35,
+  "right": 37,
   "wrong": [
-   "কোন বিলগুলো ঠিক আছে?",
-   "What must be paid before next Thursday?",
-   "Can we pay before delivery?",
-   "বিল পাওয়ার কত দিনের মধ্যে টাকা দিতে হয়?",
+   "Show the bills that have mistakes",
+   "We got 80 of 100 pieces, how much do we pay?",
    "ব্যাংকের তথ্য পাল্টাতে বলেছে, কী করণীয়?"
   ]
  },
- "new": {
+ "tuned_last": {
   "questions": 71,
-  "right": 51,
+  "right": 71,
+  "wrong": []
+ },
+ "new": {
+  "questions": 70,
+  "right": 56,
   "wrong": [
-   "Why can't these invoices go through?",
-   "List everything that is not cleared yet",
-   "যেসব বিলে ঝামেলা আছে সেগুলো দেখাও",
-   "কোন বিলের টাকা এখন দেওয়া ঠিক হবে না?",
-   "Which bills are fine to settle?",
-   "What amount can I release this morning?",
-   "কোন বিলগুলোতে কোনো ভুল নেই?",
-   "Which mistake is the most expensive?",
-   "Bills with a date that is close",
-   "What have we already settled?",
-   "They charge more than we agreed, what now?",
-   "Is a new order needed if the rate rises?",
-   "Ten boxes never came, do we pay the full bill?",
-   "২০টা কম দিয়েছে, টাকা কীভাবে হিসাব হবে?",
-   "সব মাল না এলে বিলের কী হবে?",
-   "সাপ্লায়ারের নতুন ব্যাংক নম্বর কি সত্যি, কীভাবে বুঝব?",
-   "The truck is two weeks behind schedule",
-   "সময়মতো মাল না দিলে কি টাকা কম দেওয়া যায়?",
-   "What is the salary of the manager?",
-   "পাসপোর্ট করতে কী লাগে?"
+   "Is there a reason we haven't settled some invoices?",
+   "Point out the invoices that look suspicious",
+   "Which ones should go back to the supplier?",
+   "What did the check find today?",
+   "কোন বিল সাপ্লায়ারকে ফেরত পাঠানো উচিত?",
+   "আজকের যাচাইয়ে কী কী ভুল বেরোল?",
+   "Give me the bills with nothing wrong",
+   "কোন বিলগুলো একদম ঠিকঠাক?",
+   "Whose money must go out first?",
+   "কোন বিলটা আগে দেওয়া দরকার?",
+   "কোন কোন বিল মিটে গেছে?",
+   "Two of the lights we bought don't work",
+   "নষ্ট জিনিস ফেরতের জন্য কী প্রমাণ রাখব?",
+   "How tall is the Eiffel Tower?"
   ]
  }
 }

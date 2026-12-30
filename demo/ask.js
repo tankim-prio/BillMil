@@ -1,7 +1,7 @@
 /* Understands a typed question. The same matching as billmil/ask.py; tests/test_browser_code.py compares them. */
 'use strict';
 const Ask = (() => {
-  const LEAST = 3.2, FEW = 0.4, ALIKE = 0.3;
+  const LEAST = 3.2, FEW = 0.4, ALIKE = 0.3, VERY_ALIKE = 0.45;
   const R = typeof Rules === 'undefined' ? require('./rules.js') : Rules;
   const clean = (s) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
   const start = (w) => [...w].slice(0, 4).join('');
@@ -60,7 +60,7 @@ const Ask = (() => {
     return new Map(v.map(([p, x]) => [p, x / size]));
   }
   let known = null;
-  /* The kind of the most similar example question, and how similar it is (0 to 1) */
+  /* The seven most similar example questions vote on the kind. Also says how similar the best one is (0 to 1) */
   function closest(question, examples) {
     if (!known) {
       const asked = Object.entries(examples).flatMap(([kind, qs]) => qs.map((q) => [kind, pieces(q)])), seen = new Map(), rare = new Map();
@@ -70,13 +70,11 @@ const Ask = (() => {
       known = { rare, never, list: asked.map(([kind, found]) => [kind, weigh(found, rare, never)]) };
     }
     const mine = weigh(pieces(question), known.rare, known.never);
-    let kind = 'unknown', like = 0;
-    for (const [k, v] of known.list) {
-      let s = 0;
-      mine.forEach((x, p) => { s += x * (v.get(p) || 0); });
-      if (s > like + 1e-9) { kind = k; like = s; }
-    }
-    return [kind, like];
+    const round = (x) => Math.round(x * 1e9), votes = new Map();
+    const like = known.list.map(([, v]) => { let s = 0; mine.forEach((x, p) => { s += x * (v.get(p) || 0); }); return s; });
+    const order = like.map((_, i) => i).sort((i, j) => round(like[j]) - round(like[i])).slice(0, 7);
+    order.forEach((i) => { const k = known.list[i][0]; votes.set(k, (votes.get(k) || 0) + like[i] ** 2); });
+    return [[...votes].reduce((p, q) => (round(q[1]) > round(p[1]) ? q : p))[0], like[order[0]]];
   }
   function answerFor(kind, supplier) {
     if (kind === 'unknown') return { kind, supplier: null };
@@ -85,13 +83,14 @@ const Ask = (() => {
   }
   function understand(question, data) {
     const q = clean(question), supplier = findSupplier(question, data.names.suppliers), { intents, stop, same } = data.ask;
+    const [kind, like] = closest(question, data.ask.examples);
+    if (like >= VERY_ALIKE) return answerFor(kind, supplier);
     const hit = intents.find((i) => i.groups.every((g) => g.some((w) => (w === '{supplier}' ? supplier : q.includes(w)))));
     if (hit) return { kind: hit.id, supplier };
     const words = usualWords(question, same), found = search(words, data.policy.filter((p) => p.lang === language(question)), stop);
     if (found[0][0] >= LEAST && covered(words, found[0][1], stop) >= FEW) {
       return { kind: 'policy', supplier: null, rules: found.slice(0, 2).filter(([s]) => s >= found[0][0] * 0.7).map(([, p]) => p.number) };
     }
-    const [kind, like] = closest(question, data.ask.examples);
     return answerFor(like >= ALIKE ? kind : 'unknown', supplier);
   }
   return { understand, language };

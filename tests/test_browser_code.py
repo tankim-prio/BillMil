@@ -107,7 +107,7 @@ def test_questions_get_the_same_answer():
     from scripts.build_demo import build
 
     root = DEMO.parent
-    asked = [q["q"] for f in ("questions", "questions_new", "questions_unseen") for q in json.loads((root / "eval" / f"{f}.json").read_text(encoding="utf-8"))]
+    asked = [q["q"] for f in ("questions", "questions_new", "questions_unseen", "questions_unseen_2") for q in json.loads((root / "eval" / f"{f}.json").read_text(encoding="utf-8"))]
     asked += ["Pay padma?", "পদ্মার বিল আটকে আছে কেন", "returned items", "xyz", "late late late", "ছবি রাখতে হবে?"]
     data = build()
     js = node("const A=require('./ask.js');const d=JSON.parse(require('fs').readFileSync(0));"

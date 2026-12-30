@@ -22,7 +22,7 @@ from .link import _key, likeness
 DATA = Path(__file__).resolve().parent.parent / "data"
 EDGE = "[^\\w\u09bc-\u09cd\u0981-\u0983\u09d7]"  # not part of a word; Python does not count Bangla vowel signs as word characters
 LEAST = 3.2  # a rule scoring lower than this is not an answer
-ALIKE = 0.3  # an example question less similar than this does not count
+ALIKE, VERY_ALIKE = 0.3, 0.45  # an example question less similar than the first does not count; above the second it decides alone
 
 
 @lru_cache
@@ -141,13 +141,14 @@ def _examples() -> tuple:
 
 
 def closest(question: str) -> tuple[str, float]:
-    """The kind of the most similar example question in data/ask.json, and how similar it is (0 to 1)."""
+    """The seven most similar example questions in data/ask.json vote on the kind. Also says how similar the best one is (0 to 1)."""
     kinds, compare = _examples()
-    best, like = "unknown", 0.0
-    for kind, s in zip(kinds, compare(question)):
-        if s > like + 1e-9:
-            best, like = kind, s
-    return best, like
+    like = compare(question)
+    votes: dict[str, float] = {}
+    order = sorted(range(len(like)), key=lambda i: -round(like[i], 9))[:7]
+    for i in order:
+        votes[kinds[i]] = votes.get(kinds[i], 0.0) + like[i] ** 2
+    return max(votes, key=lambda k: round(votes[k], 9)), like[order[0]]
 
 
 def answer_for(kind: str, supplier: str | None) -> dict:
@@ -162,6 +163,9 @@ def answer_for(kind: str, supplier: str | None) -> dict:
 def understand(question: str, names: dict[str, list[str]], examples: bool = True) -> dict:
     """{kind, supplier} or {kind: 'policy', rules} or {kind: 'unknown'}."""
     q, supplier = clean(question), find_supplier(question, names)
+    kind, like = closest(question) if examples else ("unknown", 0.0)
+    if like >= VERY_ALIKE:
+        return answer_for(kind, supplier)
     for intent in settings()["intents"]:
         if all(any((supplier if w == "{supplier}" else w in q) for w in group) for group in intent["groups"]):
             return {"kind": intent["id"], "supplier": supplier}
@@ -169,7 +173,6 @@ def understand(question: str, names: dict[str, list[str]], examples: bool = True
     found = search(words, [p for p in _policy() if p["lang"] == language(question)])
     if found and found[0][0] >= LEAST and covered(words, found[0][1]) >= 0.4:
         return {"kind": "policy", "supplier": None, "rules": [p["number"] for s, p in found[:2] if s >= found[0][0] * 0.7]}
-    kind, like = closest(question) if examples else ("unknown", 0.0)
     return answer_for(kind if like >= ALIKE else "unknown", supplier)
 
 
