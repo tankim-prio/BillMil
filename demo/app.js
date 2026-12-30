@@ -216,7 +216,7 @@ ${F ? `<section class="card pad"><h2>${t(TEXT.fc.title, { v: `$${(F.next_4_weeks
     const list = (xs, words) => (xs.length ? `<ul class="list">${xs.map((b) => line(b, words)).join('')}</ul>` : '');
     const a = state.reply || answer(TEXT.q[state.question][L()]);
     let body;
-    if (a.kind === 'policy') body = (a.said ? `<h2>${t(TEXT.a.said)}</h2><p>${esc(a.said)}</p><p class="small">${t(TEXT.a.saidNote)}</p>` : '') + a.rules.map((r) => `<div><h2>${esc(r.title)}</h2><p>${esc(r.text)}</p><span class="src">(${t(TEXT.a.rule, { n: r.number })})</span></div>`).join('') + `<p class="small">${t(TEXT.a.policyNote)}</p>`;
+    if (a.kind === 'policy') body = a.rules.map((r, i) => `<div><h2>${esc(r.title)}</h2><p>${i || !a.picked ? esc(r.text) : a.picked.reduce((s, x) => s.replace(esc(x), () => `<mark>${esc(x)}</mark>`), esc(r.text))}</p><span class="src">(${t(TEXT.a.rule, { n: r.number })})</span></div>`).join('') + `<p class="small">${a.picked && a.picked.length ? `${t(TEXT.a.picked)} ` : ''}${t(TEXT.a.policyNote)}</p>`;
     else if (a.kind === 'unknown') body = `<h2>${t(TEXT.a.unknown)}</h2><p>${t(TEXT.a.try)}</p>`;
     else {
       const x = a.bills, name = a.supplier && DATA.names.suppliers[a.supplier][L()], total = sum(x);

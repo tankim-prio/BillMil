@@ -545,8 +545,7 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
             if found["kind"] == "policy":
                 lang = ask.language(q.text)
                 rules = [p for n in found["rules"] for p in ask.load_policy() if p["number"] == n and p["lang"] == lang]
-                said, why = answers.write(q.text, rules)
-                return {**found, "rules": rules, "said": said, "why_not": why, "bills": []}
+                return {**found, "rules": rules, "picked": answers.pick(q.text, rules[0]), "bills": []}
             if found["kind"] == "unknown":
                 return {**found, "bills": []}
             keys = ask.bill_keys(s, found["kind"], found["supplier"])

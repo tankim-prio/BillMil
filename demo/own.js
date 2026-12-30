@@ -251,7 +251,7 @@ const Own = (() => {
     }
     return {
       supplier: known ? data.names.suppliers[known][lang] : bill.supplier, number: bill.bill_no, date: bill.date, total: taka(bill.total), tax: bill.tax ? taka(bill.tax) : '', discount: bill.discount ? taka(bill.discount) : '', order: order || 'own', doubt,
-      lines: bill.lines.map((x) => ({ item: x.item, quantity: String(x.quantity), price: taka(x.price), received: '', agreed: '', doubt: x.doubt })),
+      lines: bill.lines.map((x) => ({ item: x.item, quantity: String(x.quantity), price: taka(x.price), received: '', agreed: '', doubt: Rules.closest(x.item, data.names.items, 0.6) ? x.doubt : [...x.doubt, 'item'] })),
     };
   }
   /* The same form for a bill that is already in the list */

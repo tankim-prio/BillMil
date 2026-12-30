@@ -25,7 +25,7 @@ class FakeModel:
     def __init__(self, says):
         self.says, self.asked = says, 0
 
-    def chat(self, messages, tools=None):
+    def chat(self, messages, tools=None, form=None):
         if not tools:
             return {"content": self.says}
         self.asked += 1
@@ -201,15 +201,15 @@ def test_broken_model_does_not_break_anything(office):
 
     c = office(Broken(""))["manager"]
     assert "120" in c.post(f"/bills/{by_number(c)['PT-1042']['key']}/investigate").json()["message"]
-    assert c.post("/ask", json={"text": "What happens to damaged goods?"}).json()["said"] is None
+    assert c.post("/ask", json={"text": "What happens to damaged goods?"}).json()["picked"] == []
 
 
-@pytest.mark.parametrize("says,ok", [
-    ("Damaged goods must be returned within 7 days. Keep a photo.", True), ("Damaged goods must be returned within 10 days.", False),
-    ("Throw them away and buy new ones somewhere else.", False), ("Not in the rules.", False)])
-def test_written_answers_are_checked(office, says, ok):
+@pytest.mark.parametrize("says,picked", [
+    ('{"sentences": [1]}', ["Damaged goods must be returned within 7 days."]), ('{"sentences": [9]}', []), ("Return them within 10 days.", []),
+    ('{"sentences": [3, 1, 1]}', ["Damaged goods must be returned within 7 days.", "We pay only for the goods we keep."])])
+def test_the_model_can_only_quote_the_rule(office, says, picked):
     got = office(FakeModel(says))["clerk"].post("/ask", json={"text": "What happens to damaged goods?"}).json()
-    assert got["rules"][0]["number"] == 3 and got["said"] == (f"{says} [3]" if ok else None)
+    assert got["rules"][0]["number"] == 3 and got["picked"] == picked
 
 
 def test_unclear_number_must_be_confirmed_first(office):

@@ -1,0 +1,295 @@
+{
+ "about": "Two small models wrote answers from the right rule. Every answer passed the check for words and numbers, but some are wrong or useless. The worst is 'Call the number on the request', the opposite of rule 7. So the app now lets the model choose sentences and quotes them.",
+ "qwen2.5:3b": [
+  {
+   "question": "Is my signature enough for 75,000 taka?",
+   "rule": 1,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Can we pay before delivery?",
+   "rule": 2,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Some cartons arrived torn, what is the process?",
+   "rule": 3,
+   "answer": "Yes, the process is to return the torn cartons within 7 days and inform the supplier in writing with a photo. We will not pay for the torn cartons. [3]",
+   "why_not": ""
+  },
+  {
+   "question": "The vendor increased the rate after we ordered",
+   "rule": 4,
+   "answer": "Rule: Price changes. A price higher than the order needs a new written order. We do not accept price changes made on the bill. [4]",
+   "why_not": ""
+  },
+  {
+   "question": "We got 80 of 100 pieces, how much do we pay?",
+   "rule": 5,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Onboarding a new vendor, what documents?",
+   "rule": 6,
+   "answer": "Yes, the documents are trade licence, tax number and bank details. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "I got an email with a different account number for payment",
+   "rule": 7,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Do we get a discount if the shipment is late?",
+   "rule": 8,
+   "answer": "Rule: Late delivery. If goods are more than 10 days late, purchasing may cancel the order or ask for a discount of 2 percent. Do we get a discount if the shipment is late? Yes [8]",
+   "why_not": ""
+  },
+  {
+   "question": "Who has to sign off a 2 lakh bill?",
+   "rule": 1,
+   "answer": "No, the finance director has to sign off a 2 lakh bill. [1]",
+   "why_not": ""
+  },
+  {
+   "question": "Can the manager alone clear 40,000?",
+   "rule": 1,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Supplier wants an advance, is that allowed?",
+   "rule": 2,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "What are our usual payment terms?",
+   "rule": 2,
+   "answer": "Yes, our usual payment terms are 30 days after the bill date. [2]",
+   "why_not": ""
+  },
+  {
+   "question": "The fabric came with stains, can we send it back?",
+   "rule": 3,
+   "answer": "Rule: Damaged goods and returns. Damaged goods must be returned within 7 days. Tell the supplier in writing and keep a photo. We pay only for the goods we keep. Yes [3]",
+   "why_not": ""
+  },
+  {
+   "question": "How many days do we have to return bad items?",
+   "rule": 3,
+   "answer": "Yes, you have 7 days to return bad items. [3]",
+   "why_not": ""
+  },
+  {
+   "question": "They charge more than we agreed, what now?",
+   "rule": 4,
+   "answer": "Rule: Price changes. A price higher than the order needs a new written order. We do not accept price changes made on the bill. Question: They charge more than we agreed, what now? Yes [4]",
+   "why_not": ""
+  },
+  {
+   "question": "Is a new order needed if the rate rises?",
+   "rule": 4,
+   "answer": "Rule: Price changes. A price higher than the order needs a new written order. We do not accept price changes made on the bill. Is a new order needed if the rate rises? Yes [4]",
+   "why_not": ""
+  },
+  {
+   "question": "Ten boxes never came, do we pay the full bill?",
+   "rule": 5,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "The delivery was incomplete",
+   "rule": 5,
+   "answer": "Yes, Missing goods. If some goods are missing, we pay only for what arrived. The supplier must send a corrected bill. [5]",
+   "why_not": ""
+  },
+  {
+   "question": "What papers must a first-time seller submit?",
+   "rule": 6,
+   "answer": "Yes, a first-time seller must submit a trade licence, a tax number and bank details. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "We want to start buying from someone new",
+   "rule": 6,
+   "answer": "Yes, you need to get a trade licence, tax number and bank details from the new supplier before placing your first order. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "Someone called and gave new bKash and bank numbers for a supplier",
+   "rule": 7,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "How do I verify changed bank details?",
+   "rule": 7,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "The truck is two weeks behind schedule",
+   "rule": 8,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Can we cancel because they are too slow?",
+   "rule": 8,
+   "answer": "Rule: Late delivery. If goods are more than 10 days late, purchasing may cancel the order or ask for a discount of 2 percent. Can we cancel because they are too slow? Yes [8]",
+   "why_not": ""
+  }
+ ],
+ "llama3.2:3b": [
+  {
+   "question": "Is my signature enough for 75,000 taka?",
+   "rule": 1,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Can we pay before delivery?",
+   "rule": 2,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Some cartons arrived torn, what is the process?",
+   "rule": 3,
+   "answer": "Damaged goods must be returned within 7 days. Tell the supplier in writing and keep a photo. We pay only for the goods we keep. [3]",
+   "why_not": ""
+  },
+  {
+   "question": "The vendor increased the rate after we ordered",
+   "rule": 4,
+   "answer": "Yes.\n\nThe vendor needs a new written order with the updated price. [4]",
+   "why_not": ""
+  },
+  {
+   "question": "We got 80 of 100 pieces, how much do we pay?",
+   "rule": 5,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Onboarding a new vendor, what documents?",
+   "rule": 6,
+   "answer": "Trade licence, tax number, and bank details. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "I got an email with a different account number for payment",
+   "rule": 7,
+   "answer": "If a supplier asks to change the bank account, call the number we already have on file. [7]",
+   "why_not": ""
+  },
+  {
+   "question": "Do we get a discount if the shipment is late?",
+   "rule": 8,
+   "answer": "If goods are more than 10 days late, purchasing may cancel the order or ask for a discount of 2 percent. [8]",
+   "why_not": ""
+  },
+  {
+   "question": "Who has to sign off a 2 lakh bill?",
+   "rule": 1,
+   "answer": "Finance director. [1]",
+   "why_not": ""
+  },
+  {
+   "question": "Can the manager alone clear 40,000?",
+   "rule": 1,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "Supplier wants an advance, is that allowed?",
+   "rule": 2,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "What are our usual payment terms?",
+   "rule": 2,
+   "answer": "30 days after the bill date. [2]",
+   "why_not": ""
+  },
+  {
+   "question": "The fabric came with stains, can we send it back?",
+   "rule": 3,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "How many days do we have to return bad items?",
+   "rule": 3,
+   "answer": "7 days [3]",
+   "why_not": ""
+  },
+  {
+   "question": "They charge more than we agreed, what now?",
+   "rule": 4,
+   "answer": "Yes.\n\nNew written order is required. [4]",
+   "why_not": ""
+  },
+  {
+   "question": "Is a new order needed if the rate rises?",
+   "rule": 4,
+   "answer": "Yes.\n\nRule: Price changes. A price higher than the order needs a new written order. [4]",
+   "why_not": ""
+  },
+  {
+   "question": "Ten boxes never came, do we pay the full bill?",
+   "rule": 5,
+   "answer": null,
+   "why_not": "too many words are not in the rule"
+  },
+  {
+   "question": "The delivery was incomplete",
+   "rule": 5,
+   "answer": "Yes.\n\nMissing goods: If some goods are missing, we pay only for what arrived. [5]",
+   "why_not": ""
+  },
+  {
+   "question": "What papers must a first-time seller submit?",
+   "rule": 6,
+   "answer": "Trade licence, tax number, and bank details. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "We want to start buying from someone new",
+   "rule": 6,
+   "answer": "Yes.\n\nA new supplier must give a trade licence, a tax number and bank details before the first order. [6]",
+   "why_not": ""
+  },
+  {
+   "question": "Someone called and gave new bKash and bank numbers for a supplier",
+   "rule": 7,
+   "answer": "Yes.\n\nNew bKash and bank numbers are not used. [7]",
+   "why_not": ""
+  },
+  {
+   "question": "How do I verify changed bank details?",
+   "rule": 7,
+   "answer": "Call the number on the request. [7]",
+   "why_not": ""
+  },
+  {
+   "question": "The truck is two weeks behind schedule",
+   "rule": 8,
+   "answer": "Yes.\n\nIf goods are more than 10 days late, purchasing may cancel the order or ask for a discount of 2 percent. [8]",
+   "why_not": ""
+  },
+  {
+   "question": "Can we cancel because they are too slow?",
+   "rule": 8,
+   "answer": "Yes.\n\nRule: If goods are more than 10 days late, purchasing may cancel the order or ask for a discount of 2 percent. [8]",
+   "why_not": ""
+  }
+ ]
+}

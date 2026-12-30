@@ -62,6 +62,7 @@ thead th{font-weight:600;color:var(--mut);border-color:var(--edge);padding:12px 
 tbody tr:last-child>*{border-bottom:0}
 tbody th{font-weight:600}
 .n{text-align:right}
+mark{background:var(--ask);color:inherit;border-radius:4px;padding:1px 3px}
 .mark{border-radius:6px;padding:3px 6px;margin-right:-6px;font-weight:700}
 .mark.over{background:var(--bad)}.mark.unclear{background:var(--ask)}
 .chip{white-space:nowrap;display:inline-block;border-radius:6px;padding:3px 10px;font-weight:600}
