@@ -172,7 +172,9 @@ def value_after(row: list[Word], kind: str) -> tuple[str, bool]:
                     continue
                 t = v.text.translate(DIGITS).strip(" .:;,#|")
                 if re.search(r"\d", t) and not find_date(t):
-                    return t.upper(), v.confidence >= SURE
+                    # ৫ and ৭ look alike in a photo, and no sum can prove a bill number
+                    bangla = v.confidence < 100 and re.search("[০-৯]", v.text)
+                    return t.upper(), v.confidence >= SURE and not bangla
     return "", False
 
 
@@ -180,6 +182,8 @@ def split_times(words: list[Word]) -> list[Word]:
     """'12x75' is a quantity and a price that were printed close together."""
     out = []
     for w in words:
+        if w.other and money(w.text) is None and money(w.other) is not None:  # "3.400", and the second look says 3,400
+            w = replace(w, text=w.other, other="")
         if hit := re.match(r"^(\d+)[xX×%](৳?[\d,.]*(?:/-)?)$", w.text.translate(DIGITS)):
             cut = w.x0 + (w.x1 - w.x0) * (len(hit.group(1)) + 0.5) / len(w.text)
             out.append(replace(w, text=hit.group(1), x1=cut, other=""))

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from billmil.reading.parse import parse
-from billmil.reading.words import CannotRead, from_file
+from billmil.reading.words import CannotRead, Word, from_file
 
 SAMPLES = Path(__file__).resolve().parent.parent / "demo" / "samples"
 needs_ocr = pytest.mark.skipif(not shutil.which("tesseract"), reason="needs Tesseract")
@@ -74,3 +74,55 @@ def test_a_total_that_ignores_later_rows_is_doubted():
 def test_numbers_that_fit_in_two_ways_are_doubted(numbers):
     bill = parse(page(*HEAD, [(0, "Labels"), *zip((300, 400, 550), numbers)], [(0, "Total"), (550, numbers[2])]))
     assert "price" in bill.lines[0].doubt
+
+
+@needs_ocr
+@pytest.mark.parametrize("how", ["dark table and slanted", "upside down", "shadow"])
+def test_reads_a_bad_photo(how):
+    from PIL import Image, ImageChops
+
+    from billmil.reading.words import from_image
+
+    paper = Image.open(SAMPLES / "bill-en.jpg").convert("RGB")
+    if how == "upside down":
+        photo = paper.rotate(180)
+    elif how == "shadow":
+        shade = Image.linear_gradient("L").rotate(90).resize(paper.size).point(lambda v: 90 + v * 165 // 255)
+        photo = ImageChops.multiply(paper, Image.merge("RGB", [shade] * 3))
+    else:
+        w, h = paper.size
+        photo = Image.new("RGB", (w + 200, h + 200), (45, 40, 38))
+        turned = paper.convert("RGBA").transform((w + 200, h + 200), Image.Transform.QUAD, (-90, -60, -140, h + 100, w + 120, h + 130, w + 70, -80), Image.Resampling.BICUBIC)
+        photo.paste(turned, (0, 0), turned)
+    bill = parse(from_image(photo))
+    assert (bill.bill_no, bill.total) == ("PT-1050", 1100000)
+    assert [(x.quantity, x.price) for x in bill.lines] == [(100, 9000), (500, 400)]
+
+
+def test_a_plain_scan_is_left_alone():
+    from PIL import Image
+
+    from billmil.reading.photo import even_light, find_paper
+
+    scan = Image.new("RGB", (600, 800), "white")
+    assert find_paper(scan) is None and even_light(scan) is scan
+
+
+def test_a_second_look_replaces_letters_but_keeps_both_numbers():
+    from billmil.reading.words import BANGLA, second_opinion
+
+    assert second_opinion(Word("GAR", 0, 0, 9, 9, 50), "৫৯২", 90, BANGLA).text == "৫৯২"
+    both = second_opinion(Word("৪৮০", 0, 0, 9, 9, 90), "৪৬০", 60, BANGLA)
+    assert (both.text, both.other) == ("৪৮০", "৪৬০")
+    code = second_opinion(Word("KP-৩৪০", 0, 0, 9, 9, 90), "-৩৮০", 90, BANGLA)
+    assert code.text == "KP-৩৮০" and code.confidence < 75  # they do not agree, so a person looks
+
+
+def test_a_misread_digit_is_repaired_and_doubted():
+    bill = parse(page([(60, "Item"), (300, "Qty"), (400, "Price"), (500, "Amount")], [(60, "Thread"), (300, "20"), (400, "35"), (500, "720")], [(60, "Total"), (500, "720")]))
+    assert (bill.lines[0].quantity, bill.lines[0].price, bill.lines[0].doubt) == (20, 3600, ["price"])
+
+
+def test_price_may_come_before_quantity():
+    bill = parse(page([(60, "Item"), (300, "Rate"), (400, "Qty"), (500, "Amount")], [(60, "Zipper"), (300, "12"), (400, "75"), (500, "900")], [(60, "Total"), (500, "900")]))
+    assert (bill.lines[0].quantity, bill.lines[0].price) == (75, 1200)

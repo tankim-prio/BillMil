@@ -42,7 +42,7 @@ def _threshold(a: np.ndarray) -> float:
     above = below[-1] - below
     with np.errstate(divide="ignore", invalid="ignore"):
         gap = below * above * (value / below - (value[-1] - value) / above) ** 2
-    return float(np.nanargmax(gap))
+    return float(np.nanargmax(gap)) if np.isfinite(gap).any() else 0.0  # one plain colour has no dark part
 
 
 def _inside(corners: np.ndarray, shape: tuple[int, int]) -> np.ndarray:

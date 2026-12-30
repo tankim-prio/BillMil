@@ -90,7 +90,7 @@ const Reader = (() => {
         for (const v of row.slice(i + 1, i + 5)) {
           if (!v.text.endsWith(':')) {
             const t = trim(latin(v.text), ' .:;,#|');
-            if (/\d/.test(t) && !findDate(t)) return [t.toUpperCase(), v.confidence >= SURE];
+            if (/\d/.test(t) && !findDate(t)) return [t.toUpperCase(), v.confidence >= SURE && (v.confidence >= 100 || !/[০-৯]/.test(v.text))];  // ৫ and ৭ look alike in a photo, and no sum can prove a bill number
           }
         }
       }
@@ -99,7 +99,8 @@ const Reader = (() => {
   }
   function splitTimes(words) {
     const out = [];
-    for (const w of words) {
+    for (const x of words) {
+      const w = x.other && money(x.text) === null && money(x.other) !== null ? { ...x, text: x.other, other: '' } : x;  // "3.400", and the second look says 3,400
       const hit = /^(\d+)[xX×%](৳?[\d,.]*(?:\/-)?)$/.exec(latin(w.text));
       if (hit) {
         const cut = w.x0 + ((w.x1 - w.x0) * (hit[1].length + 0.5)) / chars(w.text);

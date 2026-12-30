@@ -27,11 +27,27 @@ def node(code: str, data):
 
 
 def test_reader_gives_the_same_answer():
-    pages = [words(r) for r in rows("test") + rows("train")[:150]]
+    pages = [words(r) for r in rows("test") + rows("hard") + rows("train")]
     js = node("const R=require('./reader.js');const d=JSON.parse(require('fs').readFileSync(0));"
               "console.log(JSON.stringify(d.map(R.parse)))", [[asdict(w) for w in p] for p in pages])
     for page, got in zip(pages, js):
         assert got == asdict(parse(page))
+
+
+def test_second_look_gives_the_same_answer():
+    from dataclasses import replace
+
+    from billmil.reading.words import BANGLA, LATIN, Word, script_of, second_opinion
+
+    rng, cases = random.Random(5), []
+    texts = ["KP-380", "KP-৩৪০", "GAR", "1,200", "১২০০/-", "৪8০", "12-05-2026", "Total", "—", "PO-bbq", "500-", "৳90", "x5"]
+    for _ in range(400):
+        w = Word(rng.choice(texts), 0, 0, 9, 9, float(rng.randint(20, 99)))
+        cases.append([asdict(w), rng.choice(["-380", "1200", "১২০০", "", "৩৪০", "9.5", "KP-380", "-"]), float(rng.randint(20, 99)), rng.choice([BANGLA, LATIN]), rng.choice(["", "", "KP-380"])])
+    js = node("const R=require('./reader.js');const d=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(d.map((x)=>[R.secondOpinion(...x),R.scriptOf([{...x[0],confidence:90}])])))", cases)
+    for (w, text, sure, digits, code), (got, script) in zip(cases, js):
+        assert got == asdict(second_opinion(Word(**w), text, sure, digits, code)), (w, text)
+        assert script == script_of([replace(Word(**w), confidence=90)])
 
 
 TODAY = date(2026, 12, 24)
@@ -91,7 +107,7 @@ def test_questions_get_the_same_answer():
     from scripts.build_demo import build
 
     root = DEMO.parent
-    asked = [q["q"] for f in ("questions", "questions_new") for q in json.loads((root / "eval" / f"{f}.json").read_text(encoding="utf-8"))]
+    asked = [q["q"] for f in ("questions", "questions_new", "questions_unseen") for q in json.loads((root / "eval" / f"{f}.json").read_text(encoding="utf-8"))]
     asked += ["Pay padma?", "পদ্মার বিল আটকে আছে কেন", "returned items", "xyz", "late late late", "ছবি রাখতে হবে?"]
     data = build()
     js = node("const A=require('./ask.js');const d=JSON.parse(require('fs').readFileSync(0));"
