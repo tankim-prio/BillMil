@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, replace
 
 WIDE, WIDE_TURNED = 1400, 1700  # small photos read better when enlarged to this width
+BLUR = 0.8
 MAX_PAGES = 5
 MAX_PIXELS = 40_000_000
 
@@ -131,6 +132,10 @@ def look_again(image, words: list[Word]) -> list[Word]:
     return out
 
 
+def _digits(s: str) -> list[int]:
+    return [int(c) for c in s if c.isdigit()]
+
+
 def second_opinion(w: Word, text: str, sure: float, digits: str, code: str = "") -> Word:
     """Puts the two readings of one word together. demo/reader.js has the same code."""
     if code or ("-" in w.text and not DATE_LIKE.search(w.text) and not w.text.endswith("-")):  # a bill or order number, such as KP-380
@@ -143,8 +148,9 @@ def second_opinion(w: Word, text: str, sure: float, digits: str, code: str = "")
     text = text.strip(",./-")
     if not re.search(r"\d", text) or text == w.text:
         return w
-    if DATE_LIKE.search(w.text):
-        return w
+    if DATE_LIKE.search(w.text):  # only a clear difference counts, because a person then has to look
+        other = DATE_LIKE.search(text)
+        return replace(w, other=text) if other and _digits(other[0]) != _digits(DATE_LIKE.search(w.text)[0]) else w
     clear = re.fullmatch(r"[^\w]*[\d,.]+(?:/-)?", w.text)
     if not clear:  # letters where a number should be
         return replace(w, text=text, confidence=min(sure, 70.0), other=w.text) if sure >= 40 else w
@@ -154,8 +160,13 @@ def second_opinion(w: Word, text: str, sure: float, digits: str, code: str = "")
     return replace(w, other=text)
 
 
+MOST_ON_SHEET = 150  # OCR refuses a picture that is too tall
+
+
 def _sheet(image, words: list[Word], language: str, allowed: str) -> list[tuple[str, float]]:
     """Copies the words onto a white sheet, one below the other, and reads it."""
+    if len(words) > MOST_ON_SHEET:
+        return _sheet(image, words[:MOST_ON_SHEET], language, allowed) + _sheet(image, words[MOST_ON_SHEET:], language, allowed)
     import pytesseract
     from PIL import Image
 
@@ -179,11 +190,14 @@ def _sheet(image, words: list[Word], language: str, allowed: str) -> list[tuple[
 
 def _ocr(image, languages: str, wide: int) -> list[Word]:
     import pytesseract
+    from PIL import ImageFilter
 
     scale = max(1.0, wide / image.width)
     if scale > 1:
         image = image.resize((round(image.width * scale), round(image.height * scale)))
-    d = pytesseract.image_to_data(image, lang=languages, config="--psm 4 -c preserve_interword_spaces=1",
+    # A little blur joins the dots of cheap printers. Real shop receipts need this.
+    image = image.convert("L").filter(ImageFilter.GaussianBlur(BLUR))
+    d = pytesseract.image_to_data(image, lang=languages, config="--psm 6 -c preserve_interword_spaces=1",
                                   output_type=pytesseract.Output.DICT)
     words = []
     for text, conf, x, y, w, h in zip(d["text"], d["conf"], d["left"], d["top"], d["width"], d["height"]):

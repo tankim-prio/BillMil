@@ -23,7 +23,7 @@ const Own = (() => {
       worker = await window.Tesseract.createWorker(languages, 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
     } else if (knows !== languages.join()) await worker.reinitialize(languages, 1);
     knows = languages.join();
-    await worker.setParameters({ tessedit_pageseg_mode: allowed ? '6' : '4', preserve_interword_spaces: allowed ? '0' : '1', tessedit_char_whitelist: allowed });
+    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: allowed ? '0' : '1', tessedit_char_whitelist: allowed });
     return worker;
   }
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -132,9 +132,11 @@ const Own = (() => {
     page.g.putImageData(page.data, 0, 0);
     return page.c;
   }
+  const MOST = 150;  // OCR refuses a picture that is too tall
   const LINE = 46;  // height of a number on the sheet for the second look
   /* Copies the words onto a white sheet, one below the other, and reads it with only some letters allowed */
   async function sheet(image, width, height, words, language, allowed) {
+    if (words.length > MOST) return [...await sheet(image, width, height, words.slice(0, MOST), language, allowed), ...await sheet(image, width, height, words.slice(MOST), language, allowed)];
     const step = LINE * 2, c = canvas(1000, step * words.length + 40), g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
     words.forEach((w, n) => {
@@ -167,7 +169,9 @@ const Own = (() => {
   async function ocr(image, width, height, wide) {
     const scale = Math.min(Math.max(1, wide / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
     const c = canvas(width * scale, height * scale);
-    c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+    const g = c.getContext('2d');
+    g.filter = 'blur(0.8px)';  // joins the dots of cheap printers
+    g.drawImage(image, 0, 0, c.width, c.height);
     const { data } = await (await engine()).recognize(c, {}, { blocks: true, text: false });
     return wordsOf(data).map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale, confidence: w.confidence }));
   }
@@ -243,6 +247,7 @@ const Own = (() => {
   function toForm(bill, data, lang) {
     const known = Rules.closest(bill.supplier, data.names.suppliers), doubt = [...bill.doubt];
     if (known && Rules.likeness(bill.supplier, data.names.suppliers[known][lang]) < 0.9) doubt.push('supplier');
+    if (!known && !doubt.includes('supplier')) doubt.push('supplier');  // a name that is not in the list
     let order = bill.order_no ? Rules.findOrder(bill.order_no, data.orders.map((o) => o.id)) : null;
     if (!order) {  // suggest the only order of this supplier, and ask the person to look
       const theirs = data.orders.filter((o) => o.supplier === known);
