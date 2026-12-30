@@ -40,6 +40,8 @@ def score(data) -> dict:
                 bill, before = parse(words(r)), s.perfect
                 s.add(facts(bill), true_facts(r["truth"]))
                 missed += s.perfect == before and not flagged(bill)
+        if not s.bills:
+            continue
         out[lang] = {**s.report(), "wrong_without_warning": missed}
     return out
 
@@ -48,7 +50,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["train"]:
         print(json.dumps(score(rows("train")), indent=1))
     else:
-        result = {name: score(rows(name)) for name in ("test", "hard")}
+        result = {name: score(rows(name)) for name in ("test", "hard", "fonts")}
         out = ROOT / "eval" / "results" / "reading_rules.json"
         out.parent.mkdir(exist_ok=True)
         out.write_text(json.dumps(result, indent=1) + "\n")
