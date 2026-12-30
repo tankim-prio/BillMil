@@ -35,19 +35,39 @@ def test_reader_gives_the_same_answer():
 
 
 def test_second_look_gives_the_same_answer():
-    from dataclasses import replace
-
-    from billmil.reading.words import BANGLA, LATIN, Word, script_of, second_opinion
+    from billmil.reading.words import Word, _whole, numbers_in, script_of, second_opinion
 
     rng, cases = random.Random(5), []
-    texts = ["KP-380", "KP-৩৪০", "GAR", "1,200", "১২০০/-", "৪8০", "12-05-2026", "Total", "—", "PO-bbq", "500-", "৳90", "x5"]
-    for _ in range(400):
-        w = Word(rng.choice(texts), 0, 0, 9, 9, float(rng.randint(20, 99)))
-        cases.append([asdict(w), rng.choice(["-380", "1200", "১২০০", "", "৩৪০", "9.5", "KP-380", "-"]), float(rng.randint(20, 99)), rng.choice([BANGLA, LATIN]), rng.choice(["", "", "KP-380"])])
-    js = node("const R=require('./reader.js');const d=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify(d.map((x)=>[R.secondOpinion(...x),R.scriptOf([{...x[0],confidence:90}])])))", cases)
-    for (w, text, sure, digits, code), (got, script) in zip(cases, js):
-        assert got == asdict(second_opinion(Word(**w), text, sure, digits, code)), (w, text)
-        assert script == script_of([replace(Word(**w), confidence=90)])
+    texts = ["KP-380", "KP-৩৪০", "PO-bas", "GAR", "1,200", "১২০০/-", "৪8০", "৮১২০০", "12-05-2026", "Total", "—", "500-", "৳90", "x5", "12.", "5", "০.৫"]
+    seen = ["KP-380", "1200", "৳১২০০", "", "৩৪০", "9.5", "12-05-2026", "১২/০৫/২০২৬", "-", "৳90/-", "60.5x16", "A/12/7"]
+    for _ in range(800):
+        w = Word(rng.choice(texts), 0, 0, 9, 9, float(rng.randint(5, 99)))
+        cases.append([asdict(w), rng.choice(seen), float(rng.randint(5, 99)), rng.choice(seen), float(rng.randint(5, 99))])
+    pages = [[Word(rng.choice(texts), 40 * i + rng.randint(0, 9), rng.choice([0, 0, 3, 30]), 40 * i + 34, 22, float(rng.randint(40, 99))) for i in range(12)] for _ in range(60)]
+    js = node("const R=require('./reader.js');const d=JSON.parse(require('fs').readFileSync(0));console.log(JSON.stringify([d.c.map((x)=>R.secondOpinion(...x)),"
+              "d.p.map((p)=>[R.whole(p),R.numbersIn(p),R.scriptOf(p)])]))", {"c": cases, "p": [[asdict(w) for w in p] for p in pages]})
+    for (w, *rest), got in zip(cases, js[0]):
+        assert got == asdict(second_opinion(Word(**w), *rest)), (w, rest)
+    for p, got in zip(pages, js[1]):
+        assert got == [[asdict(w) for w in _whole(p)], numbers_in(p), script_of(p)]
+
+
+def test_the_network_gives_the_same_answer():
+    import numpy as np
+
+    from billmil.reading.numbers import LETTERS, decode, scores
+
+    rng = np.random.default_rng(3)
+    pictures = [np.clip(rng.random((32, int(w))) - 0.3, 0, 1).astype(np.float32).round(3) for w in (12, 40, 77, 160)]
+    allowed = [LETTERS, "০১২৩৪৫৬৭৮৯৳.,/-:%()x", "0123456789৳.,/-:%()x"]
+    js = node("const N=require('./numbers.js'),fs=require('fs'),b=fs.readFileSync('numbers/weights.bin');const d=JSON.parse(fs.readFileSync(0));"
+              "N.unpack(JSON.parse(fs.readFileSync('numbers/layers.json')),new Uint16Array(b.buffer,b.byteOffset,b.length/2));"
+              "console.log(JSON.stringify(d.p.map((p)=>{const s=N.look(Float32Array.from(p.flat()),p[0].length);return d.a.map((a)=>N.decode(s,a));})))",
+              {"p": [p.tolist() for p in pictures], "a": allowed})
+    for p, got in zip(pictures, js):
+        for a, (text, sure) in zip(allowed, got):
+            want = decode(scores(p), a)
+            assert text == want[0] and abs(sure - want[1]) < 0.1
 
 
 TODAY = date(2026, 12, 24)

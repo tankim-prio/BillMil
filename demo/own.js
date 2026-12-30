@@ -5,8 +5,7 @@ const Own = (() => {
   const CDN = 'https://cdn.jsdelivr.net/npm/';
   const PDF = `${CDN}pdfjs-dist@6.5.438/build/`;
   const MOST_BYTES = 10_000_000, MOST_PAGES = 5;
-  const BOTH = ['eng', 'ben'];
-  let worker = null, knows = '', progress = () => {};
+  let worker = null, progress = () => {};
 
   const load = () => new Promise((done, fail) => {
     if (window.Tesseract) { done(); return; }
@@ -16,14 +15,12 @@ const Own = (() => {
     s.onload = done; s.onerror = () => fail(new Error('offline'));
     document.head.append(s);
   });
-  /* One reading engine for everything. For the second look it switches to one language: with both it adds digits that are not there. */
-  async function engine(languages = BOTH, allowed = '') {
+  async function engine() {
     if (!worker) {
       await load();
-      worker = await window.Tesseract.createWorker(languages, 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
-    } else if (knows !== languages.join()) await worker.reinitialize(languages, 1);
-    knows = languages.join();
-    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: allowed ? '0' : '1', tessedit_char_whitelist: allowed });
+      worker = await window.Tesseract.createWorker(['eng', 'ben'], 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
+      await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+    }
     return worker;
   }
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -132,37 +129,13 @@ const Own = (() => {
     page.g.putImageData(page.data, 0, 0);
     return page.c;
   }
-  const MOST = 150;  // OCR refuses a picture that is too tall
-  const LINE = 46;  // height of a number on the sheet for the second look
-  /* Copies the words onto a white sheet, one below the other, and reads it with only some letters allowed */
-  async function sheet(image, width, height, words, language, allowed) {
-    if (words.length > MOST) return [...await sheet(image, width, height, words.slice(0, MOST), language, allowed), ...await sheet(image, width, height, words.slice(MOST), language, allowed)];
-    const step = LINE * 2, c = canvas(1000, step * words.length + 40), g = c.getContext('2d', { willReadFrequently: true });
-    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
-    words.forEach((w, n) => {
-      const high = w.y1 - w.y0, x = Math.max(0, Math.floor(w.x0 - high * 0.15)), y = Math.max(0, Math.floor(w.y0 - high * 0.2));
-      const cw = Math.min(width, Math.floor(w.x1 + high * 0.15) + 1) - x, ch = Math.min(height, Math.floor(w.y1 + high * 0.2) + 1) - y;
-      if (cw < 1 || ch < 1) return;
-      const wide = Math.min(Math.max(Math.round(cw * LINE / ch), 1), 900), top = 20 + n * step + LINE / 2;
-      g.drawImage(image, x, y, cw, ch, 40, top, wide, LINE);
-      const part = g.getImageData(40, top, wide, LINE), a = greys({ data: part, w: wide, h: LINE }), dark = a.reduce((p, q) => Math.min(p, q)), light = a.reduce((p, q) => Math.max(p, q));
-      a.forEach((v, i) => { const s = 255 * (v - dark) / Math.max(light - dark, 1); part.data[i * 4] = s; part.data[i * 4 + 1] = s; part.data[i * 4 + 2] = s; });
-      g.putImageData(part, 40, top);
-    });
-    const { data } = await (await engine([language], allowed)).recognize(c, {}, { blocks: true, text: false }), out = words.map(() => ['', 100]);
-    for (const w of wordsOf(data)) {
-      const n = Math.floor(((w.bbox.y0 + w.bbox.y1) / 2 - 20) / step);
-      if (out[n]) out[n] = [out[n][0] + w.text.trim(), Math.min(out[n][1], w.confidence)];
-    }
-    return out;
-  }
-  async function lookAgain(image, width, height, words) {
-    const pick = Reader.numbersIn(words);
-    if (!pick.length) return words;
-    const digits = Reader.scriptOf(words), out = [...words], codes = pick.filter((i) => Reader.isCode(words[i].text));
-    const seen = await sheet(image, width, height, pick.map((i) => words[i]), digits[0] === '0' ? 'eng' : 'ben', `${digits},./-`);
-    const letters = codes.length ? await sheet(image, width, height, codes.map((i) => words[i]), 'eng', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789') : [];
-    pick.forEach((i, n) => { out[i] = Reader.secondOpinion(words[i], ...seen[n], digits, codes.includes(i) ? letters[codes.indexOf(i)][0] : ''); });
+  /* Every number is read again by the small network in numbers.js. Tesseract only has to find the places. */
+  async function lookAgain(image, found) {
+    if (!found.length) return found;
+    await Numbers.load();
+    const words = Reader.whole(found), pick = Reader.numbersIn(words), digits = Reader.scriptOf(words) + Reader.SIGNS, out = [...words];
+    const seen = Numbers.read(image, pick.map((i) => words[i]), [digits, digits + Reader.CAPITALS]);
+    pick.forEach((i, n) => { out[i] = Reader.secondOpinion(words[i], ...seen[n].flat()); });
     return out;
   }
   const wordsOf = (data) => (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim());
@@ -194,7 +167,7 @@ const Own = (() => {
       const again = await ocr(page, w, h, wide);
       if (sense(again) > sense(words)) words = again; else page = first;
     }
-    words = await lookAgain(page, w, h, words);
+    words = await lookAgain(page, words);
     return words.map((x) => ({ ...x, y0: x.y0 + top, y1: x.y1 + top }));
   }
   async function readPdf(file) {

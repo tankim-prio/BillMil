@@ -7,7 +7,7 @@ const Reader = (() => {
     bill_no: ['bill', 'invoice', 'memo', 'বিল', 'চালান', 'মেমো', 'ইনভয়েস'],
     order_no: ['order', 'po', 'purchase', 'অর্ডার', 'আদেশ'],
     date: ['date', 'dated', 'তারিখ'],
-    total: ['total', 'মোট', 'সর্বমোট'],
+    total: ['total', 'totalamount', 'মোট', 'সর্বমোট'],
     not_total: ['qty', 'quantity', 'qtys', 'item', 'items', 'saving', 'savings', 'points', 'পরিমাণ', 'সংখ্যা'],  // "Total items: 3"
     best_total: ['grand', 'net', 'rounded', 'payable', 'due', 'nett', 'সর্বমোট', 'প্রদেয়'],
     handed: ['cash', 'tender', 'tendered', 'paid', 'visa', 'master', 'card', 'নগদ', 'জমা'],
@@ -65,9 +65,10 @@ const Reader = (() => {
     if (/[0-9A-Za-z]/.test(text)) { const other = money(text.replace(/[8Gb9]/g, (c) => LOOKALIKE[c])); if (other !== null) found.push(other); }
     if (/[0-9]/.test(text)) { const other = money(text.replace(/[৪৭]/g, (c) => OTHERWAY[c])); if (other !== null) found.push(other); }
     if (text.includes('০৪')) { const other = money(text.replaceAll('০৪', '৫')); if (other !== null) found.push(other); }
+    if (text.includes('৳')) return unique(found);  // a sign that was seen is not one of the digits
     return unique(found.concat(found.map(withoutSign).filter((v) => v !== null)));
   }
-  function signFirst(text) { const v = choices(text); return unique(v.map(withoutSign).filter((x) => x !== null).concat(v)); }
+  function signFirst(text) { const v = choices(text); if (text.split(OR)[0].includes('৳')) return v; return unique(v.map(withoutSign).filter((x) => x !== null).concat(v)); }
 
   function rowsOf(words) {
     const rows = [];
@@ -101,6 +102,7 @@ const Reader = (() => {
     for (let i = 0; i < row.length; i += 1) {
       if (isLabel(row[i].text, kind)) {
         for (const v of row.slice(i + 1, i + 5)) {
+          if (isLabel(v.text, 'date')) break;  // "Bill Date: 6 Aug" is not a bill number
           if (!v.text.endsWith(':')) {
             const t = trim(latin(v.text), ' .:;,#|');
             if (/\d/.test(t) && !findDate(t)) return [t.toUpperCase(), v.confidence >= SURE && (v.confidence >= 100 || !/[০-৯]/.test(v.text))];  // ৫ and ৭ look alike in a photo, and no sum can prove a bill number
@@ -120,7 +122,7 @@ const Reader = (() => {
         continue;
       }
       const w = x.other && money(x.text) === null && money(x.other) !== null ? { ...x, text: x.other, other: '' } : x;  // "3.400", and the second look says 3,400
-      const hit = /^(\d+)[xX×%](৳?[\d,.]*(?:\/-)?)$/.exec(latin(w.text));
+      const hit = /^(\d+(?:\.\d)?)[xX×%](৳?[\d,.]*(?:\/-)?)$/.exec(latin(w.text));
       if (hit) {
         const cut = w.x0 + ((w.x1 - w.x0) * (hit[1].length + 0.5)) / chars(w.text);
         out.push({ ...w, text: hit[1], x1: cut, other: '' });
@@ -248,38 +250,55 @@ const Reader = (() => {
       }
     }
   }
-  /* The second look at the numbers, as in billmil/reading/words.py: OCR may answer with digits only */
-  const BANGLA = '০১২৩৪৫৬৭৮৯', LATIN = '0123456789', DATE_LIKE = /[\d০-৯]+[-/.][\d০-৯]+[-/.][\d০-৯]+/;
-  const isCode = (t) => t.includes('-') && !DATE_LIKE.test(t) && !t.endsWith('-');
+  /* The second look at the numbers, as in billmil/reading/words.py */
+  const BANGLA = '০১২৩৪৫৬৭৮৯', LATIN = '0123456789', SIGNS = '৳.,/-:%()x', CAPITALS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const DATE_LIKE = /[\d০-৯]+[-/.][\d০-৯]+[-/.][\d০-৯]+/, CODE = /^([A-Z]{1,4})([-/][\d০-৯/-]*[\d০-৯])$/, NUMBER = /^[^\p{L}\p{N}\p{M}_]*[\d০-৯,.]+(?:\/-)?$/u;
   function scriptOf(words) {
     const clean = [...words.filter((w) => w.confidence >= 80).map((w) => w.text).join('')];
     return clean.filter((c) => BANGLA.includes(c)).length > clean.filter((c) => LATIN.includes(c)).length ? BANGLA : LATIN;
   }
-  /* Which words are looked at again: numbers, and short unsure words where numbers usually are */
+  /* "12." and "5" are one number when they stand close together */
+  function whole(words) {
+    const out = [];
+    for (const w of words) {
+      const a = out.at(-1);
+      if (a && /^[^\p{L}\p{N}\p{M}_]?[\d০-৯,]*[\d০-৯][.,]$/u.test(a.text) && /^[\d০-৯]{1,3}[^\p{L}\p{N}\p{M}_]?$/u.test(w.text) && w.x0 - a.x1 >= 0
+        && w.x0 - a.x1 < 0.7 * (a.y1 - a.y0) && Math.abs(w.y0 - a.y0) < 0.6 * (a.y1 - a.y0)) {
+        out[out.length - 1] = { ...a, text: a.text + w.text, x1: w.x1, y0: Math.min(a.y0, w.y0), y1: Math.max(a.y1, w.y1), confidence: Math.min(a.confidence, w.confidence) };
+      } else out.push(w);
+    }
+    return out;
+  }
+  /* Which words the network looks at: numbers, codes, and short unsure words where numbers usually stand */
   function numbersIn(words) {
     const left = Math.min(...words.map((w) => w.x0)), right = Math.max(...words.map((w) => w.x1));
     return words.map((_, i) => i).filter((i) => {
       const w = words[i];
-      return /[\d০-৯]/.test(w.text) || (w.confidence < 70 && chars(w.text) <= 4 && !w.text.endsWith(':') && w.x0 > left + 0.3 * (right - left));
+      return /[\d০-৯]/.test(w.text) || /^[A-Z]{1,4}-[\p{L}\p{N}_]/u.test(w.text) || (w.confidence < 85 && chars(w.text) <= 4 && !w.text.endsWith(':') && w.x0 > left + 0.3 * (right - left));
     });
   }
-  function secondOpinion(w, seen, sure, digits, code = '') {
-    if (code || isCode(w.text)) {
-      const first = /^[^\p{L}\p{N}_]*([A-Z]{1,4})[-—]/u.exec(w.text) || /^([A-Z]{1,4})-/.exec(code);
-      const number = trim(seen.split('-').at(-1), ',./'), old = w.text.split('-').at(-1).replace(/[^\d০-৯]/g, '');
-      if (!first || !/^[\d০-৯]+$/.test(number)) return w;
-      const same = latin(number) === latin(old);
-      return { ...w, text: `${first[1]}-${number}`, confidence: same ? Math.max(w.confidence, 80) : Math.min(w.confidence, 60) };
+  const digitsOf = (s) => latin(s).replace(/\D/g, '');
+  /* text: what the network read when only digits were allowed. code: with capital letters allowed. */
+  function secondOpinion(w, read, sure, code, codeSure) {
+    const seen = DATE_LIKE.exec(read), before = DATE_LIKE.exec(w.text), c = CODE.exec(code);
+    if (c && !seen && !before) {  // a bill or order number
+      const first = /^[^\p{L}\p{N}\p{M}_]*([A-Z]{1,4})[-—]/u.exec(w.text), head = first && w.confidence >= 75 && codeSure < 90 ? first[1] : c[1];
+      const same = digitsOf(w.text.split('-').at(-1)) === digitsOf(c[2]) && (!first || first[1] === head);
+      return { ...w, text: head + c[2], confidence: same ? Math.max(w.confidence, 80) : codeSure >= 97 ? codeSure : Math.min(codeSure, 70) };
     }
-    const text = trim(seen, ',./-');
-    if (!/[\d০-৯]/.test(text) || text === w.text) return w;
-    if (DATE_LIKE.test(w.text)) {  // only a clear difference counts, because a person then has to look
-      const other = DATE_LIKE.exec(text), only = (s) => latin(s).replace(/\D/g, '');
-      return other && only(other[0]) !== only(DATE_LIKE.exec(w.text)[0]) ? { ...w, other: text } : w;
+    if (seen || before) {  // no sum can prove a date, so two different readings mean that a person looks
+      if (!seen) return w;
+      if (before && digitsOf(seen[0]) === digitsOf(before[0])) return { ...w, confidence: Math.max(w.confidence, 80) };
+      return !before || sure >= 80 ? { ...w, text: seen[0], other: w.text, confidence: Math.min(sure, 70) } : { ...w, other: seen[0] };
     }
-    if (!/^[^\p{L}\p{N}\p{M}_]*[\d০-৯,.]+(?:\/-)?$/u.test(w.text)) return sure >= 40 ? { ...w, text, confidence: Math.min(sure, 70), other: w.text } : w;
-    const mixed = [...w.text].some((c) => /[\d০-৯]/.test(c) && !digits.includes(c));
-    return mixed || sure > w.confidence ? { ...w, text, other: w.text } : { ...w, other: text };
+    let text = trim(read, ' .,:%()');
+    if (!text.endsWith('/-')) text = text.replace(/[-/]+$/, '');
+    const wasNumber = NUMBER.test(w.text);
+    if (!/[\d০-৯]/.test(text) || sure < (/[\d০-৯]/.test(w.text) ? 20 : 60)) return w;
+    if (wasNumber && digitsOf(w.text) === digitsOf(text)) return { ...w, text, confidence: Math.max(w.confidence, sure) };
+    // Tesseract's reading is kept too, but not when it only took the taka sign for a digit
+    const keep = wasNumber && !(text[0] === '৳' && digitsOf(w.text).slice(1) === digitsOf(text));
+    return { ...w, text, other: keep ? w.text : '', confidence: sure };
   }
   const has = (row, kind) => row.some((w) => w.text.split(/[^\p{L}\p{N}_\u0980-\u09ff]+/u).some((part) => part && isLabel(part, kind)));
   /* No sum can prove a date, so a person looks when OCR was unsure or the second look saw another number */
@@ -369,6 +388,6 @@ const Reader = (() => {
     for (const name of ['supplier', 'bill_no', 'date']) if (!bill[name] && !bill.doubt.includes(name)) bill.doubt.push(name);
     return bill;
   }
-  return { parse, money, distance, isCode, scriptOf, numbersIn, secondOpinion };
+  return { parse, money, distance, SIGNS, CAPITALS, scriptOf, whole, numbersIn, secondOpinion };
 })();
 if (typeof module !== 'undefined') module.exports = Reader;
