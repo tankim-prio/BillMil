@@ -73,19 +73,29 @@ def scores(x: np.ndarray) -> np.ndarray:
     return x - np.log(np.exp(x).sum(1, keepdims=True))
 
 
+TWINS = {"০": "0O", "৪": "8", "0": "০O", "8": "৪", "1": "I"}  # shapes that look the same in two scripts
+
+
 def decode(logp: np.ndarray, allowed: str = LETTERS) -> tuple[str, float]:
-    """The best text and how sure the network is, from 0 to 100."""
+    """The best text and how sure the network is, from 0 to 100. A forbidden letter counts for its allowed twin."""
+    p = np.exp(logp)
+    for c, others in TWINS.items():
+        if c in allowed:
+            for o in others:
+                if o not in allowed:
+                    p[:, LETTERS.index(c) + 1] += p[:, LETTERS.index(o) + 1]
     keep = np.array([True, *(c in allowed for c in LETTERS)])
-    p = np.where(keep, logp, -np.inf)
-    best = p.argmax(1)
-    text, sure, last = "", 0.0, 0
+    best = np.where(keep, p, -1.0).argmax(1)
+    text, sure, last = "", 1.0, 0
     for step, k in enumerate(best):
         if k and k != last:
             text += LETTERS[k - 1]
         last = k
-        sure = min(sure, float(logp[step, k]))
-    return text, 100 * float(np.exp(sure))
+        sure = min(sure, float(p[step, k]))
+    return text, 100 * sure
 
 
-def read(grey, boxes: list[tuple[float, float, float, float]], allowed: str = LETTERS) -> list[tuple[str, float]]:
-    return [decode(scores(crop(grey, b)), allowed) for b in boxes]
+def read(grey, boxes: list[tuple[float, float, float, float]], allowed: tuple[str, ...]) -> list[list[tuple[str, float]]]:
+    """For each box, one reading for each set of allowed letters."""
+    seen = [scores(crop(grey, b)) for b in boxes]
+    return [[decode(s, a) for a in allowed] for s in seen]

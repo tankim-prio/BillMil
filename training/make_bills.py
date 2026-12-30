@@ -357,6 +357,13 @@ def badly_photographed(d: Drawn, rng: random.Random) -> Image.Image:
     return big.rotate(rng.choice([0, 0, 0, 90, 180, 270]), expand=True)
 
 
+def use_fonts(folder: Path) -> None:
+    """Draws the next bills with other fonts: files named <family>-<bengali|latin>-<400|700>.ttf."""
+    global FONTS, FAMILIES
+    FONTS, FAMILIES = folder, tuple(sorted({p.name.rsplit("-", 2)[0] for p in folder.glob("*.ttf")}))
+    _font.cache_clear()
+
+
 def bill(seed: int, test: bool | str) -> Drawn:
     """test: True for the test layouts, False for the three training layouts, "R" for a new training layout each time."""
     rng = random.Random(f"{'varied' if test == 'R' else 'test' if test else 'train'}-{seed}")

@@ -101,8 +101,11 @@ def from_image(image, languages: str = "eng+ben") -> list[Word]:
 
 
 BANGLA, LATIN = "০১২৩৪৫৬৭৮৯", "0123456789"
-LINE = 46  # height of a number on the sheet for the second look
+SIGNS, CAPITALS = "৳.,/-:%()x", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 DATE_LIKE = re.compile(r"\d+[-/.]\d+[-/.]\d+")
+CODE = re.compile(r"([A-Z]{1,4})([-/][\d/-]*\d)")  # KP-380
+NUMBER = re.compile(r"[^\w]*[\d,.]+(?:/-)?")
+OR = "‖"  # between two readings of the same number
 
 
 def script_of(words: list[Word]) -> str:
@@ -112,80 +115,72 @@ def script_of(words: list[Word]) -> str:
 
 
 def look_again(image, words: list[Word]) -> list[Word]:
-    """Reads every number a second time, and lets OCR answer with digits only.
+    """Reads every number a second time, with the network in numbers.py that knows nothing but numbers.
 
-    With letters allowed, OCR reads ৫৯২ as "GAR" and 8405 as "bsoa". All numbers go on
-    one new sheet, so this costs one or two extra calls and not one for each number.
+    Tesseract reads ৫৯২ as "GAR" and 8405 as "bsoa", and takes ৳ for an 8. The network does not,
+    but it needs Tesseract to find the places.
     """
-    digits = script_of(words)
-    left, right = min((w.x0 for w in words), default=0), max((w.x1 for w in words), default=0)
-    pick = [i for i, w in enumerate(words) if re.search(r"\d", w.text) or (
-        w.confidence < 70 and len(w.text) <= 4 and not w.text.endswith(":") and w.x0 > left + 0.3 * (right - left))]
-    if not pick:
-        return words
-    seen = _sheet(image, [words[i] for i in pick], "ben" if digits is BANGLA else "eng", digits + ",./-")
-    codes = [n for n, i in enumerate(pick) if "-" in words[i].text and not DATE_LIKE.search(words[i].text) and not words[i].text.endswith("-")]
-    letters = _sheet(image, [words[pick[n]] for n in codes], "eng", "ABCDEFGHIJKLMNOPQRSTUVWXYZ-" + LATIN) if codes else []
+    from . import numbers
+
+    words, digits = _whole(words), script_of(words)
+    pick = numbers_in(words)
+    seen = numbers.read(image.convert("L"), [(words[i].x0, words[i].y0, words[i].x1, words[i].y1) for i in pick], (digits + SIGNS, digits + SIGNS + CAPITALS))
     out = list(words)
-    for n, i in enumerate(pick):
-        out[i] = second_opinion(words[i], *seen[n], digits, letters[codes.index(n)][0] if n in codes else "")
+    for i, (number, code) in zip(pick, seen):
+        out[i] = second_opinion(words[i], *number, *code)
     return out
+
+
+def _whole(words: list[Word]) -> list[Word]:
+    """'12.' and '5' are one number when they stand close together."""
+    out: list[Word] = []
+    for w in words:
+        a = out[-1] if out else None
+        if a and re.fullmatch(r"\W?[\d,]*\d[.,]", a.text) and re.fullmatch(r"\d{1,3}\W?", w.text) and 0 <= w.x0 - a.x1 < 0.7 * (a.y1 - a.y0) and abs(w.y0 - a.y0) < 0.6 * (a.y1 - a.y0):
+            out[-1] = replace(a, text=a.text + w.text, x1=w.x1, y0=min(a.y0, w.y0), y1=max(a.y1, w.y1), confidence=min(a.confidence, w.confidence))
+        else:
+            out.append(w)
+    return out
+
+
+def numbers_in(words: list[Word]) -> list[int]:
+    """Which words the network looks at: numbers, codes, and short unsure words where numbers usually stand."""
+    left, right = min((w.x0 for w in words), default=0), max((w.x1 for w in words), default=0)
+    return [i for i, w in enumerate(words) if re.search(r"\d", w.text) or re.match(r"[A-Z]{1,4}-\w", w.text) or (
+        w.confidence < 85 and len(w.text) <= 4 and not w.text.endswith(":") and w.x0 > left + 0.3 * (right - left))]
 
 
 def _digits(s: str) -> list[int]:
     return [int(c) for c in s if c.isdigit()]
 
 
-def second_opinion(w: Word, text: str, sure: float, digits: str, code: str = "") -> Word:
-    """Puts the two readings of one word together. demo/reader.js has the same code."""
-    if code or ("-" in w.text and not DATE_LIKE.search(w.text) and not w.text.endswith("-")):  # a bill or order number, such as KP-380
-        first = re.match(r"\W*([A-Z]{1,4})[-—]", w.text) or re.match(r"([A-Z]{1,4})-", code)
-        number, old = text.rsplit("-", 1)[-1].strip(",./"), re.sub(r"\D", "", w.text.rsplit("-", 1)[-1])
-        if not first or not number.isdigit():
+def second_opinion(w: Word, text: str, sure: float, code: str, code_sure: float) -> Word:
+    """Puts the two readings of one word together. demo/reader.js has the same code.
+
+    text: what the network read when only digits were allowed. code: with capital letters allowed.
+    """
+    dates = DATE_LIKE.search(text), DATE_LIKE.search(w.text)
+    if (c := CODE.fullmatch(code)) and not any(dates):  # a bill or order number
+        first = re.match(r"\W*([A-Z]{1,4})[-—]", w.text)
+        head = first.group(1) if first and w.confidence >= 75 and code_sure < 90 else c.group(1)
+        same = _digits(w.text.rsplit("-", 1)[-1]) == _digits(c.group(2)) and (not first or first.group(1) == head)
+        return replace(w, text=head + c.group(2), confidence=max(w.confidence, 80.0) if same else code_sure if code_sure >= 97 else min(code_sure, 70.0))
+    if any(dates):  # no sum can prove a date, so two different readings mean that a person looks
+        if not dates[0]:
             return w
-        same = [int(c) for c in number] == [int(c) for c in old]
-        return replace(w, text=f"{first.group(1)}-{number}", confidence=max(w.confidence, 80.0) if same else min(w.confidence, 60.0))
-    text = text.strip(",./-")
-    if not re.search(r"\d", text) or text == w.text:
+        if dates[1] and _digits(dates[0][0]) == _digits(dates[1][0]):
+            return replace(w, confidence=max(w.confidence, 80.0))
+        return replace(w, text=dates[0][0], other=w.text, confidence=min(sure, 70.0)) if not dates[1] or sure >= 80 else replace(w, other=dates[0][0])
+    text = text.strip(" .,:%()")
+    text = text if text.endswith("/-") else text.rstrip("-/")
+    was_number = NUMBER.fullmatch(w.text)
+    if not re.search(r"\d", text) or sure < (20 if re.search(r"\d", w.text) else 60):
         return w
-    if DATE_LIKE.search(w.text):  # only a clear difference counts, because a person then has to look
-        other = DATE_LIKE.search(text)
-        return replace(w, other=text) if other and _digits(other[0]) != _digits(DATE_LIKE.search(w.text)[0]) else w
-    clear = re.fullmatch(r"[^\w]*[\d,.]+(?:/-)?", w.text)
-    if not clear:  # letters where a number should be
-        return replace(w, text=text, confidence=min(sure, 70.0), other=w.text) if sure >= 40 else w
-    mixed = any(c.isdigit() and c not in digits for c in w.text)
-    if mixed or sure > w.confidence:
-        return replace(w, text=text, other=w.text)
-    return replace(w, other=text)
-
-
-MOST_ON_SHEET = 150  # OCR refuses a picture that is too tall
-
-
-def _sheet(image, words: list[Word], language: str, allowed: str) -> list[tuple[str, float]]:
-    """Copies the words onto a white sheet, one below the other, and reads it."""
-    if len(words) > MOST_ON_SHEET:
-        return _sheet(image, words[:MOST_ON_SHEET], language, allowed) + _sheet(image, words[MOST_ON_SHEET:], language, allowed)
-    import pytesseract
-    from PIL import Image
-
-    step, grey = LINE * 2, image.convert("L")
-    sheet = Image.new("L", (1000, step * len(words) + 40), 255)
-    for n, w in enumerate(words):
-        h = w.y1 - w.y0
-        cut = grey.crop((int(w.x0 - h * 0.15), int(w.y0 - h * 0.2), int(w.x1 + h * 0.15) + 1, int(w.y1 + h * 0.2) + 1))
-        cut = cut.resize((min(max(round(cut.width * LINE / max(cut.height, 1)), 1), 900), LINE), Image.Resampling.BICUBIC)
-        dark, light = cut.getextrema()
-        sheet.paste(cut.point(lambda v: int(255 * (v - dark) / max(light - dark, 1))), (40, 20 + n * step + LINE // 2))
-    d = pytesseract.image_to_data(sheet, lang=language, config=f"--psm 6 -c tessedit_char_whitelist={allowed}",
-                                  output_type=pytesseract.Output.DICT)
-    out = [("", 100.0)] * len(words)
-    for text, conf, y, h in zip(d["text"], d["conf"], d["top"], d["height"]):
-        n = int((y + h / 2 - 20) // step)
-        if text.strip() and float(conf) >= 0 and 0 <= n < len(words):
-            out[n] = (out[n][0] + text.strip(), min(out[n][1], float(conf)))
-    return out
+    if was_number and _digits(w.text) == _digits(text):
+        return replace(w, text=text, confidence=max(w.confidence, sure))
+    # Tesseract's reading is kept too, but not when it only took the taka sign for a digit
+    keep = was_number and not (text[0] == "৳" and _digits(w.text)[1:] == _digits(text))
+    return replace(w, text=text, other=w.text if keep else "", confidence=sure)
 
 
 def _ocr(image, languages: str, wide: int) -> list[Word]:

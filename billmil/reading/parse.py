@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-from .words import Word
+from .words import OR, Word
 
 DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
@@ -17,7 +17,7 @@ LABELS = {
     "bill_no": ["bill", "invoice", "memo", "বিল", "চালান", "মেমো", "ইনভয়েস"],
     "order_no": ["order", "po", "purchase", "অর্ডার", "আদেশ"],
     "date": ["date", "dated", "তারিখ"],
-    "total": ["total", "মোট", "সর্বমোট"],
+    "total": ["total", "totalamount", "মোট", "সর্বমোট"],
     "not_total": ["qty", "quantity", "qtys", "item", "items", "saving", "savings", "points", "পরিমাণ", "সংখ্যা"],  # "Total items: 3"
     "best_total": ["grand", "net", "rounded", "payable", "due", "nett", "সর্বমোট", "প্রদেয়"],
     "handed": ["cash", "tender", "tendered", "paid", "visa", "master", "card", "নগদ", "জমা"],
@@ -39,7 +39,6 @@ COMPANY = set("ltd limited co company corporation corp inc enterprise enterprise
               "লিমিটেড লিঃ লি কোম্পানি এন্টারপ্রাইজ ট্রেডার্স ট্রেডিং ইন্ডাস্ট্রিজ স্টোর স্টোরস ব্রাদার্স".split())  # words that end a company name
 LOOKALIKE = str.maketrans("8Gb9", "4587")  # Latin shapes read for the Bangla digits ৪ ৫ ৮ ৭
 OTHERWAY = str.maketrans("৪৭", "89")  # and the other way round, on a bill with Latin digits
-OR = "‖"  # between two readings of the same number
 SURE = 75  # OCR confidence below this means a person must look
 MONEY = re.compile(r"^\d[\d,]*(\.\d{1,2})?$")
 DATE = [re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)"),
@@ -123,7 +122,8 @@ def choices(text: str) -> list[int]:
         found.append(other)
     if "০৪" in text and (other := money(text.replace("০৪", "৫"))) is not None:  # ৫ is often cut into two digits
         found.append(other)
-    found += [short for v in found if (short := without_sign(v)) is not None]
+    if "৳" not in text:  # a sign that was seen is not one of the digits
+        found += [short for v in found if (short := without_sign(v)) is not None]
     return list(dict.fromkeys(found))
 
 
@@ -184,6 +184,8 @@ def value_after(row: list[Word], kind: str) -> tuple[str, bool]:
     for i, w in enumerate(row):
         if is_label(w.text, kind):
             for v in row[i + 1:i + 5]:
+                if is_label(v.text, "date"):  # "Bill Date: 6 Aug" is not a bill number
+                    break
                 if v.text.endswith(":"):  # a misread "No:"
                     continue
                 t = v.text.translate(DIGITS).strip(" .:;,#|")
@@ -204,7 +206,7 @@ def split_times(words: list[Word]) -> list[Word]:
             continue
         if w.other and money(w.text) is None and money(w.other) is not None:  # "3.400", and the second look says 3,400
             w = replace(w, text=w.other, other="")
-        if hit := re.match(r"^(\d+)[xX×%](৳?[\d,.]*(?:/-)?)$", w.text.translate(DIGITS)):
+        if hit := re.match(r"^(\d+(?:\.\d)?)[xX×%](৳?[\d,.]*(?:/-)?)$", w.text.translate(DIGITS)):
             cut = w.x0 + (w.x1 - w.x0) * (len(hit.group(1)) + 0.5) / len(w.text)
             out.append(replace(w, text=hit.group(1), x1=cut, other=""))
             if hit.group(2):
@@ -473,6 +475,8 @@ def _nearest(quantities: list[int], prices: list[int], amounts: list[int]) -> tu
 
 def _sign_first(text: str) -> list[int]:
     values = choices(text)
+    if "৳" in text.partition(OR)[0]:
+        return values
     short = [s for v in values if (s := without_sign(v)) is not None]
     return list(dict.fromkeys(short + values))
 

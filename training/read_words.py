@@ -4,6 +4,9 @@ python training/read_words.py   (needs Tesseract with Bangla; about 25 minutes)
 
 It writes 400 training bills with three layouts, 500 with a new layout each, 150 test bills and 100 test bills that are badly
 photographed: tilted, seen from an angle, dark, on their side or upside down.
+
+python training/read_words.py FONTS   writes 100 test bills in Bangla with other fonts instead.
+The published ones use SolaimanLipi and Kalpurush, which nothing here was trained on.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from billmil.reading.words import from_image  # noqa: E402
-from training.make_bills import badly_photographed, bill  # noqa: E402
+from training.make_bills import badly_photographed, bill, use_fonts  # noqa: E402
 
 
 def label_of(w, gold) -> str:
@@ -39,6 +42,14 @@ def one(job):
     return {"size": d.image.size, "words": words, "truth": d.truth}
 
 
+def other_fonts(job: tuple[int, str]):
+    use_fonts(Path(job[1]))
+    seed = 5000 + job[0]
+    while bill(seed, True).truth["lang"] != "bn":
+        seed += 1000
+    return one((seed, True))
+
+
 def varied(seed: int):
     return one((10_000 + seed, "R"))
 
@@ -51,10 +62,11 @@ def hard(seed: int):
 
 
 if __name__ == "__main__":
+    fonts = sys.argv[1] if len(sys.argv) > 1 else ""
     with ProcessPoolExecutor() as pool:
-        for name, count in (("test", 150), ("hard", 100), ("train", 400), ("varied", 500)):
-            work = {"hard": hard, "varied": varied}.get(name, one)
-            jobs = range(count) if work is not one else [(s, name == "test") for s in range(count)]
+        for name, count in (("fonts", 100),) if fonts else (("test", 150), ("hard", 100), ("train", 400), ("varied", 500)):
+            work = {"hard": hard, "varied": varied, "fonts": other_fonts}.get(name, one)
+            jobs = [(s, fonts) for s in range(count)] if fonts else range(count) if work is not one else [(s, name == "test") for s in range(count)]
             rows = list(pool.map(work, jobs, chunksize=5))
             out = ROOT / "training" / "data" / f"made_up_{name}.jsonl.gz"
             out.parent.mkdir(exist_ok=True)

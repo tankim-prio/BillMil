@@ -3,8 +3,10 @@
 python training/train_numbers.py FONTS [RECEIPTS]        about 1 hour on 2 CPUs
 
 FONTS: a folder with .ttf files named <family>-<bengali|latin>-<weight>.ttf. The published network
-used 20 free families from npm (@fontsource). The three families in training/fonts are left out on
-purpose: the made-up test bills use them, so the test shows how well new fonts are read.
+used about 45 free families: training/fonts, 20 from npm (@fontsource), and SiyamRupali, Mukti,
+Lohit and others from github.com/maateen/bangla-web-fonts and Debian's fonts-beng-extra. Only
+fonts with a free licence were used, and they are not copied into this project. SolaimanLipi and
+Kalpurush, common in Bangladesh, were left out on purpose, to test on fonts it has never seen.
 RECEIPTS: SROIE's data folder. Only the half named "tuning" in eval/real_receipts.py is used.
 """
 from __future__ import annotations
@@ -59,7 +61,7 @@ def draw(seed: int, folder: str) -> tuple[np.ndarray, str]:
     latin = _fonts(folder, "latin")
     text = some_text(rng)
     b = rng.choice(bengali)
-    if rng.random() < 0.6:
+    if rng.random() < 0.65:
         text = text.translate(BN)
     pair = b.replace("-bengali-", "-latin-")
     if text[0] == "৳" or text != text.translate({v: k for k, v in BN.items()}):
@@ -98,7 +100,11 @@ def draw(seed: int, folder: str) -> tuple[np.ndarray, str]:
         im = Image.open(out)
     h = y1 - y0
     j = lambda k: rng.gauss(0, k) * h  # noqa: E731
-    return crop(im, (x0 + j(0.06), y0 + j(0.07), x1 + j(0.06), y1 + j(0.07))), text
+    cut = crop(im, (x0 + j(0.06), y0 + j(0.07), x1 + j(0.06), y1 + j(0.07)))
+    if rng.random() < 0.4:  # wide and narrow letters
+        wide = min(max(round(cut.shape[1] * rng.uniform(0.8, 1.25)), 8), WIDEST)
+        cut = np.asarray(Image.fromarray(cut).resize((wide, HIGH), Image.Resampling.BILINEAR))
+    return cut, text
 
 
 @lru_cache
