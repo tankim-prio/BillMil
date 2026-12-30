@@ -20,6 +20,7 @@ def numbers(text: str) -> set[str]:
     return {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,.]*", text.translate(DIGITS))}
 
 
+LINKING = set("yes no not so than more less because must only any this that these those they their there then also as at by or but from may cannot he she him her your us them was were been being would could which whether since".split())
 PROMPT = ("You explain a company's payment rules to its staff. Say in one or two short sentences what the rule means for the question. "
           "Start with yes or no if the question asks for that. Keep the words and numbers of the rule and add nothing else.")
 
@@ -32,7 +33,8 @@ def wrong_with(said: str, question: str, rule: dict) -> str:
     extra = numbers(said) - numbers(f"{text} {question}")
     if extra:
         return f"these numbers are not in the rule: {', '.join(sorted(extra))}"
-    if ask.covered(said, {"title": question, "text": text}) < 0.7 or ask.covered(said, rule) < 0.4:
+    plain = " ".join(w for w in re.findall(r"[\w,.%-]+", said) if w.lower().strip(",.") not in LINKING)
+    if ask.covered(plain, {"title": question, "text": text}) < 0.7 or ask.covered(plain, rule) < 0.4:
         return "too many words are not in the rule"
     return ""
 

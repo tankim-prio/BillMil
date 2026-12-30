@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [evaluate]
+concurrency: {group: evaluate, cancel-in-progress: true}
 permissions:
   contents: write
 jobs:

@@ -33,9 +33,12 @@ def chat(model: LocalModel) -> dict:
             if q["kind"] == "policy" and ask.language(q["q"]) == "en":
                 rules = [p for p in ask.load_policy() if p["number"] == q["rule"] and p["lang"] == "en"]
                 start = time.time()
+                tries, first = [], model.chat
+                model.chat = lambda *a, **k: (tries.append(first(*a, **k)["content"]), {"content": tries[-1]})[1]  # keeps what was refused too
                 said, why = rag.Answers(model).write(q["q"], rules)
+                model.chat = first
                 writing.append(time.time() - start)
-                rows.append({"question": q["q"], "rule": q["rule"], "answer": said, "why_not": why})
+                rows.append({"question": q["q"], "rule": q["rule"], "answer": said, "why_not": why, "tries": tries})
                 print(json.dumps(rows[-1]), flush=True)
     return {"kinds": kinds, "seconds_to_sort": round(statistics.median(seconds), 1), "seconds_to_write": round(statistics.median(writing), 1), "written": rows}
 
