@@ -1,7 +1,7 @@
 """Answers a question about the payment rules: search, then choose, then quote (RAG).
 
-Search has three parts: words (BM25, see ask.py), example questions, and meaning
-(vectors from bge-m3). The local model then chooses which sentences of the rule answer
+Search compares a question with the rules and with example questions, by meaning (vectors
+from bge-m3) and by spelling. Without a model it uses ask.py. The local model then chooses which sentences of the rule answer
 the question. It does not write the answer. When it did, one of its answers said to
 call the number on the request, which is the opposite of the rule
 (docs/rag-first-answers.json).
@@ -11,9 +11,11 @@ from __future__ import annotations
 import json
 import re
 
+import numpy as np
+
 from . import ask
 
-LIKE = 0.60  # rules or example questions less similar than this do not count
+LIKE, SPELLING = 0.45, 0.5  # the least similarity, and how much spelling counts next to meaning (chosen on the tuning questions)
 
 
 def sentences(text: str) -> list[str]:
@@ -30,38 +32,33 @@ class Answers:
         except Exception:  # noqa: BLE001  without the model, words alone still work
             return None
 
-    def _known(self):
-        """Vectors of all rules and example questions, made once."""
+    def _known(self) -> tuple | None:
+        """All example questions and rules, with their vectors, made once."""
         if self.vectors is None:
-            rules = ask.load_policy()
-            examples = [(kind, q) for kind, questions in ask.settings()["examples"].items() for q in questions]
-            found = self._embed([f"{r['title']}. {r['text']}" for r in rules] + [q for _, q in examples])
+            known = [(kind, q) for kind, questions in ask.settings()["examples"].items() for q in questions]
+            known += [(f"rule-{r['number']}", f"{r['title']}. {r['text']}") for r in ask.load_policy()]
+            found = self._embed([q for _, q in known])
             if found:
-                self.vectors = (list(zip(rules, found)), list(zip(examples, found[len(rules):])))
+                self.vectors = known, np.array(found, dtype=np.float32), ask.compare_with([q for _, q in known])
         return self.vectors
 
     def understand(self, question: str, names: dict) -> dict:
-        """Like ask.understand, but a question it does not know is tried again by meaning."""
-        first = ask.understand(question, names)
-        if first["kind"] != "unknown" and first["kind"] != "policy":
-            return first
+        """The five most similar examples and rules vote, by meaning and a little by spelling. Without the model: ask.understand."""
         known = self._known()
         mine = self._embed([question]) if known else None
         if not mine:
-            return first
-        like = lambda v: sum(a * b for a, b in zip(mine[0], v))  # noqa: E731
-        lang = ask.language(question)
-        rules = sorted(((like(v), r["number"]) for r, v in known[0] if r["lang"] == lang), reverse=True)
-        asked = max((like(v), kind) for (kind, _), v in known[1])
-        if first["kind"] == "policy":  # both searches vote, words first
-            order = [*first["rules"], *(n for s, n in rules[:2] if s >= LIKE)]
-            return {**first, "rules": list(dict.fromkeys(order))[:2]}
-        if max(asked[0], rules[0][0]) < LIKE:
-            return first
-        supplier = ask.find_supplier(question, names)
-        if asked[0] >= rules[0][0]:
-            return {"kind": asked[1], "supplier": supplier}
-        return {"kind": "policy", "supplier": None, "rules": [rules[0][1]]}
+            return ask.understand(question, names)
+        kinds, vectors, spelling = known
+        like = vectors @ np.array(mine[0], dtype=np.float32) + SPELLING * np.array(spelling(question))
+        votes: dict[str, float] = {}
+        nearest = np.argsort(-like, kind="stable")[:5]
+        for i in nearest:
+            votes[kinds[i][0]] = votes.get(kinds[i][0], 0.0) + float(like[i])
+        best = max(votes, key=votes.get)
+        out = ask.answer_for(best if like[nearest[0]] >= LIKE else "unknown", ask.find_supplier(question, names))
+        if out["kind"] == "policy":  # a second rule is shown too when it got nearly as many votes
+            out["rules"] += [int(k[5:]) for k, v in votes.items() if k != best and k.startswith("rule-") and v >= 0.7 * votes[best]][:1]
+        return out
 
     def pick(self, question: str, rule: dict) -> list[str]:
         """The sentences of the rule that answer the question, word for word. Empty when the model gives no usable choice."""

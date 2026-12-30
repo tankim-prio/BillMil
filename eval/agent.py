@@ -18,10 +18,9 @@ sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import create_app  # noqa: E402
-from billmil import ask  # noqa: E402
-from billmil import rag as rag_module  # noqa: E402
+from billmil import ask, rag  # noqa: E402
 from billmil.llm import from_environment  # noqa: E402
-from eval.ask import NAMES, score  # noqa: E402
+from eval.ask import SETS, score  # noqa: E402
 
 # without one of these the problem cannot be explained
 NEEDED = {"duplicate": {"find_similar_bills"}, "over_quantity": {"get_receipts"}, "not_received": {"get_receipts"},
@@ -53,43 +52,30 @@ def main():
                              "found_what_was_needed": all(NEEDED[x] & set(tools) for x in codes if x in NEEDED),
                              "message": r["message"], "seconds": round(time.time() - start, 1)})
                 print(json.dumps(runs[-1], ensure_ascii=False), flush=True)
-        rag = questions(c)
+        found = questions()
     share = lambda f, rs: f"{sum(map(f, rs))}/{len(rs)}"  # noqa: E731
     out = {"model": os.environ.get("MODEL_NAME", "qwen2.5:3b"), "runs": len(runs),
            "found_what_was_needed": share(lambda r: r["found_what_was_needed"], runs),
            "tools_used_on_average": round(statistics.mean(len(r["tools"]) for r in runs), 1),
            "median_seconds": statistics.median(r["seconds"] for r in runs), "details": runs}
     save("agent", out)
-    save("rag", rag)
+    save("rag", found)
 
 
-def questions(c) -> dict:
-    """The same questions as eval/ask.py, with search by meaning added, and the answers that the model writes."""
-    answers = rag_module.Answers(from_environment())
-    # The limit for "similar enough" is chosen on the tuning questions with word search switched off.
-    known, names = answers._known(), NAMES
-    words_only, best = ask.understand, None
-    ask.understand = lambda q, n: {"kind": "unknown", "supplier": None}
-    for limit in [x / 100 for x in range(40, 81, 2)]:
-        rag_module.LIKE = limit
-        right_now = score("questions", answers.understand)["right"]
-        if best is None or right_now > best[0]:
-            best = (right_now, limit)
-        print("limit", limit, right_now, flush=True)
-    rag_module.LIKE = best[1]
-    meaning_only = score("questions_new", answers.understand)
-    ask.understand = words_only
-    out = {"embedder": answers.model.embedder, "vectors": len(known[0]) + len(known[1]), "limit": best[1],
-           "meaning_only_new": meaning_only["right"], "tuned": score("questions", answers.understand), "new": score("questions_new", answers.understand)}
-    said = []
-    for q in json.loads((ROOT / "eval" / "questions_new.json").read_text(encoding="utf-8")):
-        if q["kind"] == "policy" and ask.language(q["q"]) == "en":
-            found = answers.understand(q["q"], names)
-            rules = [p for n in found.get("rules", []) for p in ask.load_policy() if p["number"] == n and p["lang"] == "en"]
-            text, why = answers.write(q["q"], rules)
-            said.append({"question": q["q"], "right_rule": q["rule"], "found": found.get("rules", []), "answer": text, "why_not": why})
-            print(json.dumps(said[-1], ensure_ascii=False), flush=True)
-    return {**out, "written": {"accepted": f"{sum(bool(x['answer']) for x in said)}/{len(said)}", "answers": said}}
+def questions() -> dict:
+    """The same questions as eval/ask.py, now with search by meaning, and the sentences that the model chooses."""
+    answers = rag.Answers(from_environment())
+    out = {"embedder": answers.model.embedder, **{short: score(name, answers.understand) for short, name in SETS.items()}}
+    rows, seconds = [], []
+    for q in json.loads((ROOT / "eval" / "questions_unseen.json").read_text(encoding="utf-8")):
+        if "sentences" in q:
+            rule = next(p for p in ask.load_policy() if p["number"] == q["rule"] and p["lang"] == ask.language(q["q"]))
+            parts, start = rag.sentences(rule["text"]), time.time()
+            got = [parts.index(x) + 1 for x in answers.pick(q["q"], rule)]
+            seconds.append(time.time() - start)
+            rows.append({"question": q["q"], "picked": got, "right": set(q["sentences"]) <= set(got) <= set(q["sentences"] + q["also_fits"])})
+            print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
+    return {**out, "picked_right": f"{sum(x['right'] for x in rows)}/{len(rows)}", "median_seconds": round(statistics.median(seconds), 1), "picked": rows}
 
 
 def save(name: str, out: dict) -> None:

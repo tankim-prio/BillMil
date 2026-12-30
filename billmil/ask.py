@@ -113,31 +113,41 @@ def pieces(question: str) -> Counter:
     return Counter(w[i:i + n] for w in words for n in (2, 3, 4) for i in range(len(w) - n + 1))
 
 
+def compare_with(texts: list[str]):
+    """A function that says how similar a question is to each text, from 0 to 1. Rare pieces count more."""
+    found = [pieces(t) for t in texts]
+    seen = Counter(p for f in found for p in f)
+    never = math.log(len(texts) + 1) + 1
+    rare = {p: math.log((len(texts) + 1) / (n + 1)) + 1 for p, n in seen.items()}
+
+    def weigh(f: Counter) -> dict[str, float]:
+        v = {p: (1 + math.log(n)) * rare.get(p, never) for p, n in f.items()}
+        size = math.sqrt(sum(x * x for x in v.values())) or 1.0
+        return {p: x / size for p, x in v.items()}
+
+    known = [weigh(f) for f in found]
+
+    def like(question: str) -> list[float]:
+        mine = weigh(pieces(question))
+        return [sum(x * v.get(p, 0.0) for p, x in mine.items()) for v in known]
+
+    return like
+
+
 @lru_cache
-def _examples() -> tuple[list, dict, float]:
-    asked = [(kind, pieces(q)) for kind, questions in settings()["examples"].items() for q in questions]
-    seen = Counter(p for _, found in asked for p in found)
-    rare = {p: math.log((len(asked) + 1) / (n + 1)) + 1 for p, n in seen.items()}
-    never = math.log(len(asked) + 1) + 1
-    return [(kind, _weigh(found, rare, never)) for kind, found in asked], rare, never
-
-
-def _weigh(found: Counter, rare: dict, never: float) -> dict[str, float]:
-    v = {p: (1 + math.log(n)) * rare.get(p, never) for p, n in found.items()}
-    size = math.sqrt(sum(x * x for x in v.values())) or 1.0
-    return {p: x / size for p, x in v.items()}
+def _examples() -> tuple:
+    asked = [(kind, q) for kind, questions in settings()["examples"].items() for q in questions]
+    return [kind for kind, _ in asked], compare_with([q for _, q in asked])
 
 
 def closest(question: str) -> tuple[str, float]:
     """The kind of the most similar example question in data/ask.json, and how similar it is (0 to 1)."""
-    examples, rare, never = _examples()
-    mine = _weigh(pieces(question), rare, never)
-    kind, like = "unknown", 0.0
-    for k, v in examples:
-        s = sum(x * v.get(p, 0.0) for p, x in mine.items())
+    kinds, compare = _examples()
+    best, like = "unknown", 0.0
+    for kind, s in zip(kinds, compare(question)):
         if s > like + 1e-9:
-            kind, like = k, s
-    return kind, like
+            best, like = kind, s
+    return best, like
 
 
 def answer_for(kind: str, supplier: str | None) -> dict:

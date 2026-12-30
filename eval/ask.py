@@ -1,7 +1,8 @@
 """python -m eval.ask : how many questions are understood.
 
-questions.json was used to choose the words in data/ask.json. questions_new.json was
-written before that and never used for it, so its score is the honest one.
+questions.json and questions_new.json were used to choose the words, examples and limits.
+questions_unseen.json was written before that and never used for it, so its score is the
+honest one. The same person wrote all of them, so questions from others may score lower.
 """
 import json
 from pathlib import Path
@@ -10,6 +11,9 @@ from billmil.ask import understand
 
 ROOT = Path(__file__).resolve().parent.parent
 NAMES = json.loads((ROOT / "data" / "sample" / "names.json").read_text(encoding="utf-8"))["suppliers"]
+
+
+SETS = {"tuned": "questions", "tuned_later": "questions_new", "new": "questions_unseen"}
 
 
 def right(q: dict, how=understand) -> bool:
@@ -25,7 +29,7 @@ def score(name: str, how=understand) -> dict:
 
 
 def main() -> dict:
-    return {"tuned": score("questions"), "new": score("questions_new")}
+    return {short: score(name) for short, name in SETS.items()}
 
 
 if __name__ == "__main__":

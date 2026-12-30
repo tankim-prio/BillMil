@@ -6,7 +6,7 @@
    "what is the best phone to pay with"
   ]
  },
- "new": {
+ "tuned_later": {
   "questions": 40,
   "right": 35,
   "wrong": [
@@ -15,6 +15,32 @@
    "Can we pay before delivery?",
    "বিল পাওয়ার কত দিনের মধ্যে টাকা দিতে হয়?",
    "ব্যাংকের তথ্য পাল্টাতে বলেছে, কী করণীয়?"
+  ]
+ },
+ "new": {
+  "questions": 71,
+  "right": 51,
+  "wrong": [
+   "Why can't these invoices go through?",
+   "List everything that is not cleared yet",
+   "যেসব বিলে ঝামেলা আছে সেগুলো দেখাও",
+   "কোন বিলের টাকা এখন দেওয়া ঠিক হবে না?",
+   "Which bills are fine to settle?",
+   "What amount can I release this morning?",
+   "কোন বিলগুলোতে কোনো ভুল নেই?",
+   "Which mistake is the most expensive?",
+   "Bills with a date that is close",
+   "What have we already settled?",
+   "They charge more than we agreed, what now?",
+   "Is a new order needed if the rate rises?",
+   "Ten boxes never came, do we pay the full bill?",
+   "২০টা কম দিয়েছে, টাকা কীভাবে হিসাব হবে?",
+   "সব মাল না এলে বিলের কী হবে?",
+   "সাপ্লায়ারের নতুন ব্যাংক নম্বর কি সত্যি, কীভাবে বুঝব?",
+   "The truck is two weeks behind schedule",
+   "সময়মতো মাল না দিলে কি টাকা কম দেওয়া যায়?",
+   "What is the salary of the manager?",
+   "পাসপোর্ট করতে কী লাগে?"
   ]
  }
 }

@@ -1,0 +1,38 @@
+{
+ "questions": 71,
+ "sentence_questions": 24,
+ "sort": {
+  "qwen2.5:3b": {
+   "seconds": 1.1,
+   "right": 38
+  },
+  "llama3.2:3b": {
+   "seconds": 1.1,
+   "right": 50
+  },
+  "gemma3:4b": {
+   "seconds": 7.2,
+   "right": 37
+  }
+ },
+ "pick": {
+  "qwen2.5:3b": {
+   "right": 21,
+   "seconds": 1.8
+  },
+  "llama3.2:3b": {
+   "right": 18,
+   "seconds": 2.0
+  },
+  "gemma3:4b": {
+   "right": 21,
+   "seconds": 2.8
+  }
+ },
+ "search": {
+  "bge-m3": 60,
+  "embeddinggemma": 58,
+  "qwen3-embedding:0.6b": 55
+ },
+ "no_model": 51
+}

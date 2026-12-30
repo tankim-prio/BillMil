@@ -1,0 +1,39 @@
+name: whole-app-with-model
+# Starts everything the way a user does, with the local models, on a free runner.
+on:
+  workflow_dispatch:
+  push:
+    branches: [evaluate]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile model up -d --build
+      - name: Wait for the models
+        run: |
+          for i in $(seq 180); do docker compose exec -T model ollama list | grep -q bge-m3 && break; sleep 5; done
+          docker compose exec -T model ollama list
+          docker system df
+      - name: Look into a bill, ask questions
+        run: |
+          curl -sf --retry 30 --retry-all-errors --retry-delay 2 localhost:8000/health
+          PASS=$(openssl rand -hex 12)
+          curl -sf -c jar -H content-type:application/json localhost:8000/setup -d "{\"name\":\"Test\",\"username\":\"test\",\"password\":\"$PASS\"}"
+          KEY=$(curl -sf -b jar localhost:8000/bills | jq '.[] | select(.id=="PT-1042").key')
+          time curl -sf -b jar -X POST localhost:8000/bills/$KEY/investigate | tee run.json | jq '{message, seen: [.seen[] | {tool, chosen_by}]}'
+          jq -e '(.message | contains("120")) and any(.seen[]; .chosen_by == "model")' run.json
+          ask() { curl -sf -b jar -H content-type:application/json localhost:8000/ask -d "$(jq -n --arg t "$1" '{text: $t}')" | tee answer.json | jq -c '{kind, supplier, picked, rules: [.rules[]?.number], bills: (.bills | length)}'; }
+          time ask "The truck is two weeks behind schedule"
+          jq -e '.rules[0].number == 8' answer.json
+          time ask "Some boxes came broken, how many days do we have?"
+          jq -e '.rules[0].number == 3 and (.picked | length) > 0' answer.json
+          time ask "নষ্ট মাল কত দিনের মধ্যে ফেরত দিতে হবে?"
+          jq -e '.rules[0].number == 3' answer.json
+          time ask "কোন বিলগুলো আটকে আছে?"
+          jq -e '.kind == "stuck" and (.bills | length) > 0' answer.json
+      - if: always()
+        run: docker stats --no-stream; free -m; docker compose logs --tail 60 app

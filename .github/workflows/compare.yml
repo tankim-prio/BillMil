@@ -1,0 +1,59 @@
+name: compare-models
+# Started by hand. Runs several small local models on free runners. The results go to their own branch for review.
+on:
+  workflow_dispatch:
+  push:
+    branches: [compare]
+concurrency: {group: compare, cancel-in-progress: true}
+permissions:
+  contents: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {job: chat, model: "qwen2.5:3b"}
+          - {job: chat, model: "gemma3:4b"}
+          - {job: chat, model: "llama3.2:3b"}
+          - {job: embed, model: "bge-m3"}
+          - {job: embed, model: "embeddinggemma"}
+          - {job: embed, model: "qwen3-embedding:0.6b"}
+    env:
+      MODEL_URL: http://localhost:11434
+    services:
+      ollama:
+        image: ollama/ollama
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: curl -sf --retry 10 --retry-connrefused --max-time 900 "$MODEL_URL/api/pull" -d '{"model":"${{ matrix.model }}","stream":false}'
+      - run: python -m eval.compare_models ${{ matrix.job }} ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.job }}-${{ strategy.job-index }}
+          path: eval/results/models
+          retention-days: 3
+  save:
+    needs: compare
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: eval/results/models
+          merge-multiple: true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B model-results
+          git add eval/results/models
+          git commit -m "What each local model answered"
+          git push -f origin model-results
