@@ -136,6 +136,12 @@ def test_cash_minus_change_corrects_a_misread_total():
     assert bill.total == 740 or "total" in bill.doubt
 
 
+def test_an_item_may_have_tax_or_cash_in_its_name():
+    bill = parse(page([(60, "Item"), (300, "Qty"), (400, "Price"), (500, "Amount")], [(60, "Tax"), (110, "stamp"), (300, "2"), (400, "500"), (500, "1000")],
+                      [(60, "Cash"), (110, "box"), (300, "4"), (400, "250"), (500, "1000")], [(60, "Total"), (500, "2000")]))
+    assert [(x.quantity, x.price) for x in bill.lines] == [(2, 50000), (4, 25000)] and "total" not in bill.doubt
+
+
 def test_service_charge_is_not_change():
     bill = parse(page([(60, "Total"), (120, "Amount"), (500, "49.60")], [(60, "Serv"), (120, "Charge"), (500, "4.90")], [(60, "TOTAL"), (500, "57.80")]))
     assert bill.total == 5780

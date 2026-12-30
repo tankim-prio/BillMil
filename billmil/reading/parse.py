@@ -262,6 +262,8 @@ def parse(words: list[Word]) -> ReadBill:
     for i in range(start, len(rows)):
         row = rows[i]
         amounts = [readings(w) for w in row if money(w.text) is not None]
+        if len(amounts) >= 3 and _line("", [choices(t) for t in amounts[-3:]])[0]:
+            continue  # quantity × price = amount, so "Tax stamp" is something that was sold
         total, tax = has(row, "total"), has(row, "vat")
         part = has(row, "part") and not (total and has(row, "included"))
         if part or (amounts and total):

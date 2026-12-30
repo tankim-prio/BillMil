@@ -311,3 +311,8 @@ def test_passwords_can_be_changed(office):
     assert p["director"].post(f"/users/{ids['karim']}/password", json={"password": new}).status_code == 200
     assert p["clerk"].get("/bills").status_code == 401
     assert other.post("/login", json={"username": "karim", "password": new}).status_code == 200
+
+
+def test_a_bill_from_the_last_century_is_a_typing_mistake(office):
+    bill = {"number": "Z-1", "supplier": "titas", "billed_on": "1900-01-01", "total": "820", "lines": [{"item": "dye", "quantity": 2, "price": "410"}]}
+    assert office()["clerk"].post("/bills", json=bill).status_code == 422

@@ -139,7 +139,12 @@ demo/             the web page, which also runs without a server
 training/         made-up bill generator and training loops
 eval/             test programs and their results
 data/             made-up orders, bills and payment rules
-tests/            tests for the rules, server and page, also run on PostgreSQL, Docker and Chrome on every push. The full app with its models runs in the `whole-app-with-model` action
+models/           the trained part of the PyTorch model (0.6 MB)
+scripts/          builds the data and sample photos for the demo
+docs/             recorded test runs, also the bad ones
+tests/            tests for the rules, server and page
+.github/          every push is tested, also on PostgreSQL, Docker and Chrome.
+                  whole-app-with-model runs everything with the local models
 ```
 
 ## Limits

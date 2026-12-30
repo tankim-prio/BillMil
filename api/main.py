@@ -44,7 +44,7 @@ class BillIn(BaseModel):
     number: Annotated[str, Field(min_length=1, max_length=60)]
     supplier: Name
     order_id: str | None = Field(None, max_length=40)
-    billed_on: date
+    billed_on: Annotated[date, Field(ge=date(2000, 1, 1))]
     due: date | None = None
     total: Money
     tax: Money = Decimal(0)

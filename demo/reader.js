@@ -339,6 +339,7 @@ const Reader = (() => {
     let rounding = '0';
     for (let i = start; i < rows.length; i += 1) {
       const row = rows[i], amounts = row.filter((w) => money(w.text) !== null).map(readings), total = has(row, 'total'), tax = has(row, 'vat');
+      if (amounts.length >= 3 && lineOf('', amounts.slice(-3).map(choices))[0]) continue;  // quantity × price = amount, so "Tax stamp" is something that was sold
       const part = has(row, 'part') && !(total && has(row, 'included')), last = amounts.at(-1), back = has(row, 'change');
       if (part || (amounts.length && total)) end = Math.min(end, i);
       if (!amounts.length) continue;
