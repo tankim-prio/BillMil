@@ -66,7 +66,17 @@ flowchart LR
 
 Test programs write every number below into [`eval/results`](eval/results). The demo shows the same files.
 
-**Reading a photo.** 150 made-up photos. Their layouts, suppliers and items were never used in training. Another 100 are bad photos: tilted, dark, seen from an angle, on their side or upside down.
+**Real receipts.** 625 real scanned shop receipts from Malaysia ([SROIE](https://github.com/zzzDavid/ICDAR-2019-SROIE), CC BY 4.0). They showed problems that my made-up bills had hidden: cash and change under the total, rounding, two-digit years, and one receipt so long that the reader crashed. I used one half to fix the rules. These are the scores on the other half, 295 receipts that I did not look at:
+
+| Read correctly | Before the fixes | After |
+| --- | --- | --- |
+| Total | 36% | 71% |
+| Date | 60% | 83% |
+| Shop name | 38% | 73% |
+
+After the fixes, 3 of these receipts had a wrong date or total without a warning. Before, it was 13. These are till receipts in English, not supplier bills, and nobody labelled their items, so quantities and prices are not measured here. [`eval/real_receipts.py`](eval/real_receipts.py) repeats the test.
+
+**Made-up photos.** 150 made-up photos. Their layouts, suppliers and items were never used in training. Another 100 are bad photos: tilted, dark, seen from an angle, on their side or upside down.
 
 | Method | English, fields right (F1) | English, whole bill right | Bangla, fields right (F1) | Bangla, whole bill right | Bad photos, fields right (F1) |
 | --- | --- | --- | --- | --- | --- |
@@ -134,7 +144,7 @@ tests/            tests for the rules, server and page, also run on PostgreSQL, 
 
 ## Limits
 
-- The training and test photos are made up. I have not measured it on real supplier bills yet.
+- I have measured it on real English shop receipts, but not yet on real supplier bills from Bangladesh, and not on real Bangla bills.
 - Bangla is read less well than English: about half of the Bangla bills need a correction. Handwriting is not supported. A person checks the values before a bill is compared.
 - A number can still be misread without a warning. None of the 250 test photos had this, but earlier versions did.
 - The server speaks plain HTTP, so Docker opens it only on your own computer. Put it behind HTTPS before you share it.
@@ -144,4 +154,4 @@ tests/            tests for the rules, server and page, also run on PostgreSQL, 
 
 ## Data and licences
 
-Code: MIT. Model training uses [CORD-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) receipts (CC BY 4.0) and [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT). Fonts: SIL Open Font License.
+Code: MIT. The real receipts for testing are from SROIE (ICDAR 2019, CC BY 4.0). They are not copied into this project. Model training uses [CORD-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) receipts (CC BY 4.0) and [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT). Fonts: SIL Open Font License.

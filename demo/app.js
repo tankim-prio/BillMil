@@ -248,8 +248,12 @@ ${tests()}
 
 /* Every number comes from eval/results, which the tests write */
 function tests() {
-  const { reading_model: M, reading_rules: Q, agent: G, questions: K, rag: A } = DATA.results, pc = (v) => `${num(Math.round(v * 100))}%`, part = (s) => { const [a, b] = s.split('/'); return L() ? digits(`${b} বারের মধ্যে ${a}`) : `${a} of ${b}`; }, out = [], T = TEXT.tests;
+  const { reading_model: M, reading_rules: Q, agent: G, questions: K, rag: A, real_receipts: E } = DATA.results, pc = (v) => `${num(Math.round(v * 100))}%`, part = (s) => { const [a, b] = s.split('/'); return L() ? digits(`${b} বারের মধ্যে ${a}`) : `${a} of ${b}`; }, out = [], T = TEXT.tests;
   const box = (title, body) => out.push(`<section class="card pad"><h3>${t(title)}</h3>${body}</section>`);
+  if (E) {
+    const { unseen: now, unseen_before: old } = E;
+    box(T.real, `<p class="small">${t(T.realNote, { n: now.receipts, w: now.date_wrong_without_warning + now.total_wrong_without_warning })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th class="n">${t(T.before)}</th><th class="n">${t(T.after)}</th></tr></thead><tbody>${[['total', T.total], ['date', T.date], ['supplier', T.shop]].map(([k, name]) => `<tr><th scope="row">${t(name)}</th><td class="n">${pc(old[k] / old.receipts)}</td><td class="n">${pc(now[k] / now.receipts)}</td></tr>`).join('')}</tbody></table></div>`);
+  }
   if (Q) {
     const sets = { clean: { rules: Q.test, ...(M ? { no_lora: M.test.no_lora, lora: M.test.lora } : {}) }, hard: { rules: Q.hard, ...(M ? { no_lora: M.hard.no_lora, lora: M.hard.lora } : {}) } };
     const row = (name, k) => `<tr><th scope="row">${t(name)}</th>${['en', 'bn'].map((l) => `<td class="n">${pc(sets.clean[k][l].f1)}</td><td class="n">${pc(sets.clean[k][l].bills_fully_right)}</td>`).join('')}<td class="n">${pc(sets.hard[k].all.f1)}</td><td class="n">${num(sets.clean[k].all.wrong_without_warning + sets.hard[k].all.wrong_without_warning)}</td></tr>`;

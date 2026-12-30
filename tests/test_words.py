@@ -123,6 +123,34 @@ def test_a_misread_digit_is_repaired_and_doubted():
     assert (bill.lines[0].quantity, bill.lines[0].price, bill.lines[0].doubt) == (20, 3600, ["price"])
 
 
+def test_a_shop_receipt_with_cash_change_and_rounding():
+    rows = [[(60, "Padma"), (140, "Store"), (220, "Ltd")], [(60, "Soap"), (300, "2"), (400, "20.01"), (500, "40.02")], [(60, "Sub"), (100, "Total"), (500, "40.02")],
+            [(60, "Rounding"), (500, "-0.02")], [(60, "TOTAL"), (500, "40.00")], [(60, "CASH"), (500, "50.00")], [(60, "CHANGE"), (500, "10.00")],
+            [(60, "18-11-26"), (200, "13:50")], [(60, "Total"), (300, "37.70"), (400, "2.30")]]
+    bill = parse(page(*rows))
+    assert (bill.supplier, bill.date, bill.total) == ("Padma Store Ltd", "2026-11-18", 4000)
+
+
+def test_cash_minus_change_corrects_a_misread_total():
+    bill = parse(page([(60, "NET"), (100, "TOTAL"), (500, "1.40‖7.40")], [(60, "CASH"), (500, "10.00")], [(60, "CHANGE"), (500, "2.60")]))
+    assert bill.total == 740 or "total" in bill.doubt
+
+
+def test_service_charge_is_not_change():
+    bill = parse(page([(60, "Total"), (120, "Amount"), (500, "49.60")], [(60, "Serv"), (120, "Charge"), (500, "4.90")], [(60, "TOTAL"), (500, "57.80")]))
+    assert bill.total == 5780
+
+
+@needs_ocr
+def test_a_page_with_very_many_numbers_does_not_crash():
+    from PIL import Image
+
+    from billmil.reading.words import look_again
+
+    many = [Word("12", 10, 10, 40, 30, 90) for _ in range(500)]
+    assert len(look_again(Image.new("RGB", (400, 400), "white"), many)) == 500
+
+
 def test_price_may_come_before_quantity():
     bill = parse(page([(60, "Item"), (300, "Rate"), (400, "Qty"), (500, "Amount")], [(60, "Zipper"), (300, "12"), (400, "75"), (500, "900")], [(60, "Total"), (500, "900")]))
     assert (bill.lines[0].quantity, bill.lines[0].price) == (75, 1200)
