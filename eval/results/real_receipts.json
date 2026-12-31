@@ -2,18 +2,18 @@
  "tuning": {
   "receipts": 330,
   "supplier": 254,
-  "date": 267,
-  "date_wrong_without_warning": 3,
-  "total": 231,
+  "date": 290,
+  "date_wrong_without_warning": 0,
+  "total": 249,
   "total_wrong_without_warning": 0
  },
  "unseen": {
   "receipts": 295,
-  "supplier": 215,
-  "date": 246,
-  "date_wrong_without_warning": 2,
-  "total": 209,
-  "total_wrong_without_warning": 1
+  "supplier": 214,
+  "date": 260,
+  "date_wrong_without_warning": 1,
+  "total": 218,
+  "total_wrong_without_warning": 0
  },
  "unseen_before": {
   "receipts": 295,

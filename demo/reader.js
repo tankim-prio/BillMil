@@ -7,6 +7,7 @@ const Reader = (() => {
     bill_no: ['bill', 'invoice', 'memo', 'বিল', 'চালান', 'মেমো', 'ইনভয়েস'],
     order_no: ['order', 'po', 'purchase', 'অর্ডার', 'আদেশ'],
     date: ['date', 'dated', 'তারিখ'],
+    other_date: ['due', 'delivery', 'order', 'expiry', 'ডেলিভারি', 'অর্ডার', 'শেষ', 'মেয়াদ'],
     total: ['total', 'totalamount', 'মোট', 'সর্বমোট'],
     not_total: ['qty', 'quantity', 'qtys', 'item', 'items', 'saving', 'savings', 'points', 'পরিমাণ', 'সংখ্যা'],  // "Total items: 3"
     best_total: ['grand', 'net', 'rounded', 'payable', 'due', 'nett', 'সর্বমোট', 'প্রদেয়'],
@@ -305,6 +306,11 @@ const Reader = (() => {
   function doubtDate(bill, row) {
     if (row.some((w) => (findDate(w.text) || /^\d{1,4}$/.test(latin(w.text))) && (w.confidence < SURE || w.other))) bill.doubt.push('date');
   }
+  /* Cash minus change must be the total too, when the bill prints both. This finds a rounding that was not read. */
+  function paidAgrees(bill, seen) {
+    const [paid, back] = ['handed', 'change'].map((k) => seen[k].map((x) => money(x.split(OR)[0])));
+    return !(paid.length && back.length) || paid.some((g) => back.some((b) => g - b === bill.total));
+  }
   /* The total when the lines do not prove it: the reading that most other numbers on the bill support */
   function likelyTotal(seen, extras, rounding, read) {
     const all = (texts) => texts.flatMap(read), [tax, discount] = ['vat', 'discount'].map((k) => [...(extras[k] ? read(extras[k]) : []), 0]);
@@ -385,9 +391,19 @@ const Reader = (() => {
       lines.forEach((x, i) => { if (table[i][1].length >= 3 && x.quantity * 100 !== x.price) x.doubt = unique([...x.doubt, 'quantity', 'price']); });
     }
     if (!setTotal(bill, totals, extras, signs, rounding)) { bill.doubt.push('total'); bill.total = likelyTotal(seen, extras, rounding, signs ? signFirst : choices); }
+    else if (!paidAgrees(bill, seen)) bill.doubt.push('total');
+    // two dates, and nothing tells which one is the date of the bill
+    if (!bill.doubt.includes('date') && rows.some((r) => { const d = findDate(r.map((w) => w.text).join(' ')); return d && d !== bill.date && !has(r, 'other_date'); })) bill.doubt.push('date');
     for (const name of ['supplier', 'bill_no', 'date']) if (!bill[name] && !bill.doubt.includes(name)) bill.doubt.push(name);
     return bill;
   }
-  return { parse, money, distance, SIGNS, CAPITALS, scriptOf, whole, numbersIn, secondOpinion };
+  /* Takes a missing date or total from other readings of the same photo. It stays marked, so that a person looks. */
+  function fillIn(bill, others) {
+    for (const k of ['date', 'total']) if (!bill[k]) {
+      const found = others.map((o) => o[k]).filter(Boolean), votes = (v) => found.filter((x) => x === v).length;
+      if (found.length) bill[k] = found.reduce((p, q) => (votes(q) > votes(p) ? q : p));
+    }
+  }
+  return { fillIn, parse, money, distance, SIGNS, CAPITALS, scriptOf, whole, numbersIn, secondOpinion };
 })();
 if (typeof module !== 'undefined') module.exports = Reader;

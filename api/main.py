@@ -335,17 +335,16 @@ def create_app(url: str | None = None, model=None) -> FastAPI:
     @app.post("/bills/read")
     def read(file: UploadFile, user: User):
         """Reads a photo or PDF. Nothing is saved until a person has checked the values."""
-        from billmil.reading.parse import parse
-        from billmil.reading.words import CannotRead, from_file
+        from billmil.reading import read_bill
+        from billmil.reading.words import CannotRead
 
         data = file.file.read(MOST_BYTES + 1)
         if len(data) > MOST_BYTES:
             raise HTTPException(413, "The file is larger than 10 MB")
         try:
-            words = from_file(data)
+            found, _ = read_bill(data)
         except CannotRead as e:
             raise HTTPException(415, str(e)) from e
-        found = parse(words)
         return {"supplier": found.supplier, "bill_no": found.bill_no, "order_no": found.order_no, "date": found.date, "total": found.total,
                 "tax": found.tax, "discount": found.discount, "doubt": found.doubt,
                 "lines": [{"item": x.item, "quantity": x.quantity, "price": x.price, "amount": x.amount, "doubt": x.doubt} for x in found.lines]}

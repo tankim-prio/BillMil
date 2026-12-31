@@ -18,9 +18,10 @@ BillMil does the comparison and answers in one line. For example: 100 cones of t
 
 | Step | Built with | Where it runs |
 | --- | --- | --- |
-| Reads a photo or PDF of a bill, also when it is dark, slanted, on its side or upside down | Tesseract OCR, own photo cleaning, a second look at every number | Demo and server |
+| Reads a photo or PDF of a bill, also when it is dark, slanted, on its side or upside down | Tesseract OCR, own photo cleaning | Demo and server |
+| Reads every number a second time | Own small PyTorch network (301,000 parameters, 0.6 MB). It runs without PyTorch: numpy on the server, plain JavaScript in the browser | Demo and server |
 | Finds the supplier, items, quantities, prices, VAT and discount | Rules checked by arithmetic | Demo and server |
-| Does the same with a trained model, to compare | PyTorch, own LoRA layers, multilingual E5 | `training/` only. The app uses the rules, because they score higher |
+| Finds the same values with a trained language model, to compare | PyTorch, own LoRA layers, multilingual E5 | `training/` only. The app uses the rules, because they score higher |
 | Compares the bill with the order, the goods received and all other bills | Python, JavaScript copy | Demo and server |
 | Looks into a problem and prepares a message to the supplier | LangGraph, Qwen 2.5 through Ollama | Server. The demo shows a recorded run |
 | Stops until a person decides, then keeps a record that cannot be changed | LangGraph checkpoints, PostgreSQL | Server |
@@ -66,39 +67,50 @@ flowchart LR
 
 Test programs write every number below into [`eval/results`](eval/results). The demo shows the same files.
 
-**Real receipts.** 625 real scanned shop receipts from Malaysia ([SROIE](https://github.com/zzzDavid/ICDAR-2019-SROIE), CC BY 4.0). They showed problems that my made-up bills had hidden: cash and change under the total, rounding, two-digit years, and one receipt so long that the reader crashed. I used one half to fix the rules. These are the scores on the other half, 295 receipts that I did not look at:
+**Real receipts.** 625 real scanned shop receipts from Malaysia ([SROIE](https://github.com/zzzDavid/ICDAR-2019-SROIE), CC BY 4.0). They showed problems that my made-up bills had hidden: cash and change under the total, rounding, two-digit years, and one receipt so long that the reader crashed. I used one half to fix the rules. The other half, 295 receipts, was only scored. I did not look at those receipts:
 
 | Read correctly | Before the fixes | After |
 | --- | --- | --- |
-| Total | 36% | 71% |
-| Date | 60% | 83% |
+| Total | 36% | 74% |
+| Date | 60% | 88% |
 | Shop name | 38% | 73% |
 
-After the fixes, 3 of these receipts had a wrong date or total without a warning. Before, it was 13. These are till receipts in English, not supplier bills, and nobody labelled their items, so quantities and prices are not measured here. [`eval/real_receipts.py`](eval/real_receipts.py) repeats the test.
+Now 1 of these receipts has a wrong date or total without a warning. Before, it was 13. While I worked I scored this half a few times, and once a rising count of silent mistakes made me add a check, so that number may be a little too good. These are till receipts in English, not supplier bills, and nobody labelled their items, so quantities and prices are not measured here. [`eval/real_receipts.py`](eval/real_receipts.py) repeats the test.
 
 **Made-up photos.** 150 made-up photos. Their layouts, suppliers and items were never used in training. Another 100 are bad photos: tilted, dark, seen from an angle, on their side or upside down.
 
-| Method | English, fields right (F1) | English, whole bill right | Bangla, fields right (F1) | Bangla, whole bill right | Bad photos, fields right (F1) |
+"Every number right" means the bill number, the total and all quantities and prices.
+
+| Method | English, fields right (F1) | English, every number right | Bangla, fields right (F1) | Bangla, every number right | Bad photos, fields right (F1) |
 | --- | --- | --- | --- | --- | --- |
-| Rules | 0.98 | 89% | 0.87 | 60% | 0.94 |
-| Model, last layer only | 0.77 | 12% | 0.66 | 8% | 0.72 |
-| Model with LoRA | 0.90 | 60% | 0.77 | 29% | 0.85 |
+| Rules | 0.99 | 97% | 0.95 | 85% | 0.98 |
+| Model, last layer only | 0.80 | 29% | 0.73 | 17% | 0.78 |
+| Model with LoRA | 0.93 | 65% | 0.88 | 51% | 0.92 |
 
-The rules win, so BillMil uses the rules. Letting the model fill the gaps of the rules gained almost nothing. Still, 69 of the 250 bills had at least one wrong value, so unsure values are marked and a person checks them. All 69 were marked. On 300 fresh bills I first found 15 mistakes without a mark, because nothing on those bills told which number was the price. BillMil now asks in that case, and 400 more fresh bills had none. On fresh layouts about half of the Bangla bills were fully right, so 60% may be a lucky set.
+The rules win, so BillMil uses the rules.
 
-LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.81 to 0.95 while training 301,834 of 118 million numbers. The saved part is 0.6 MB.
+**The number reader.** Tesseract misread 20 to 30% of the Bangla numbers on these bills, so I trained a small network that reads only numbers. It learned from 64,000 drawn numbers in about 45 free fonts and from 4,924 numbers on the receipts of the tuning half. When both readers disagree, a person looks.
+
+| Bangla bills with every number right | Tesseract only | With the network |
+| --- | --- | --- |
+| The 75 test photos | 60% | 85% |
+| 100 photos in two fonts that nothing was trained on | 84% | 90% |
+
+The network has seen the fonts of the 75 test photos, so the second row is the fair one. Both sets are still made-up bills. None of the 350 test photos, and none of 200 fresh ones, had a wrong number without a warning.
+
+LoRA clearly helps the model. On 100 real shop receipts from CORD, the word score (F1) went from 0.81 to 0.96 while training 301,834 of 118 million numbers. The saved part is 0.6 MB.
 
 **The agent.** Qwen 2.5 (3B) opened the records it needed on 10 of 10 runs, but 3.8 on average, often more than needed. It does not write the message. In the [first test](docs/agent-first-run.json) it turned "120 pieces" into "120 taka" and told a supplier "you've already paid". In the [second](docs/agent-second-run.json) it could only add a first and last line, and those were not worth sending. Now code writes every message.
 
-**Questions.** I wrote 71 new questions before tuning the search.
+**Questions.** I wrote 70 new questions before tuning the search the last time.
 
 | Search | New questions understood |
 | --- | --- |
-| Words only, before tuning | 26 of 71 |
-| Words and example questions (the demo) | 51 of 71 |
-| Search by meaning with bge-m3 (the server with a model) | 60 of 71 |
+| Before: words and 245 example questions | 43 of 70 |
+| Words and 507 example questions, where the 7 most alike vote (the demo) | 56 of 70 |
+| Search by meaning with bge-m3 (the server with a model) | 63 of 70 |
 
-I also tried two other search models (58 and 55) and asked three language models to sort the questions (37 to 50), and all were worse. The same person wrote the questions and the examples, so other people's questions may score lower.
+I also tried two other search models and asked three language models to sort the questions, and all were worse. The same person wrote the questions and the examples, so other people's questions may score lower.
 
 The model does not write answers. When it did, one answer said to [call the number on the request](docs/rag-first-answers.json), which is the opposite of the rule. Now it only marks the sentence of the rule that answers the question. It marked the right one on 20 of 24.
 
@@ -127,7 +139,7 @@ python -m api.main                  # uses SQLite when DATABASE_URL is not set
 
 **A computer for the model** needs about 4 GB of free memory. On a free GitHub runner (4 CPUs, no graphics card) the agent took about 20 seconds and a question 2 to 11 seconds.
 
-**Training** runs on a free GitHub runner: open Actions, choose `train-reader`, press Run. On your own computer: `pip install -r requirements-model.txt` and `python training/train_reader.py`.
+**Training** runs on a free GitHub runner: open Actions, choose `train-reader`, press Run. On your own computer: `pip install -r requirements-model.txt` and `python training/train_reader.py`. The number reader took 27 minutes on 2 CPUs: `python training/train_numbers.py FONTS`, where `FONTS` is a folder with free Bangla and Latin fonts.
 
 ## Files
 
@@ -136,6 +148,7 @@ billmil/          checking rules, approvals, sign-in, agent, questions, database
 billmil/reading/  OCR, value finder, PyTorch model
 api/              FastAPI server
 demo/             the web page, which also runs without a server
+demo/numbers/     the trained number reader, used by the page and the server (0.6 MB)
 training/         made-up bill generator and training loops
 eval/             test programs and their results
 data/             made-up orders, bills and payment rules
@@ -150,8 +163,8 @@ tests/            tests for the rules, server and page
 ## Limits
 
 - I have measured it on real English shop receipts, but not yet on real supplier bills from Bangladesh, and not on real Bangla bills.
-- Bangla is read less well than English: about half of the Bangla bills need a correction. Handwriting is not supported. A person checks the values before a bill is compared.
-- A number can still be misread without a warning. None of the 250 test photos had this, but earlier versions did.
+- Bangla is read less well than English: about 1 in 10 made-up Bangla bills has a wrong number, and names need a correction more often. Handwriting is not supported. A person checks the values before a bill is compared.
+- A number can still be misread without a warning. None of the made-up test photos had this, but 1 of the 295 real receipts did.
 - The server speaks plain HTTP, so Docker opens it only on your own computer. Put it behind HTTPS before you share it.
 - The demo on GitHub Pages forgets your decisions when you refresh. The server keeps them.
 - BillMil records that a bill was paid. It does not move money.
@@ -159,4 +172,4 @@ tests/            tests for the rules, server and page
 
 ## Data and licences
 
-Code: MIT. The real receipts for testing are from SROIE (ICDAR 2019, CC BY 4.0). They are not copied into this project. Model training uses [CORD-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) receipts (CC BY 4.0) and [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT). Fonts: SIL Open Font License.
+Code: MIT. The real receipts for testing are from SROIE (ICDAR 2019, CC BY 4.0). They are not copied into this project. Model training uses [CORD-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2) receipts (CC BY 4.0) and [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT). Fonts in this project: SIL Open Font License. The number reader also learned from other free fonts, which are not copied here.

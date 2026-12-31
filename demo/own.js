@@ -19,7 +19,7 @@ const Own = (() => {
     if (!worker) {
       await load();
       worker = await window.Tesseract.createWorker(['eng', 'ben'], 1, { logger: (m) => { if (m.status === 'recognizing text') progress(m.progress); } });
-      await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+      await worker.setParameters({ preserve_interword_spaces: '1' });
     }
     return worker;
   }
@@ -139,32 +139,37 @@ const Own = (() => {
     return out;
   }
   const wordsOf = (data) => (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((p) => p.lines).flatMap((l) => l.words).filter((w) => w.text.trim());
-  async function ocr(image, width, height, wide) {
-    const scale = Math.min(Math.max(1, wide / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
+  /* How Tesseract is asked to read, as in billmil/reading/words.py. The later ones are used when the first gives no date or no total. */
+  const TRIES = [['6', 0.8, 1400], ['4', 0.8, 1400], ['6', 0, 1000]];
+  async function ocr(image, width, height, attempt, more) {
+    const [mode, blur, wide] = TRIES[attempt];
+    const scale = Math.min(Math.max(1, (wide + more) / width), 3) * Math.min(1, 2600 / width);  // small photos read better when enlarged
     const c = canvas(width * scale, height * scale);
     const g = c.getContext('2d');
-    g.filter = 'blur(0.8px)';  // joins the dots of cheap printers
+    g.filter = blur ? `blur(${blur}px)` : 'none';  // joins the dots of cheap printers
     g.drawImage(image, 0, 0, c.width, c.height);
-    const { data } = await (await engine()).recognize(c, {}, { blocks: true, text: false });
+    const reader = await engine();
+    await reader.setParameters({ tessedit_pageseg_mode: mode });
+    const { data } = await reader.recognize(c, {}, { blocks: true, text: false });
     return wordsOf(data).map((w) => ({ text: w.text.trim(), x0: w.bbox.x0 / scale, y0: w.bbox.y0 / scale, x1: w.bbox.x1 / scale, y1: w.bbox.y1 / scale, confidence: w.confidence }));
   }
   /* image: anything that a canvas can draw. Also works when the photo is tilted, on its side or upside down. */
-  async function readImage(image, width, height, top = 0) {
+  async function readImage(image, width, height, top = 0, attempt = 0) {
     const shrink = Math.min(1, 3000 / Math.max(width, height));
     if (shrink < 1) { const c = pixels(image, width * shrink, height * shrink); [image, width, height] = [c.c, c.w, c.h]; }
     const corners = findPaper(image, width, height);
     if (corners) { image = unslant(image, width, height, corners); [width, height] = [image.width, image.height]; }
     image = evenLight(image, width, height);
-    const { angle, onSide, fill } = straighten(image, width, height), tilted = Math.abs(angle) >= 0.5, wide = tilted ? 1700 : 1400;
+    const { angle, onSide, fill } = straighten(image, width, height), tilted = Math.abs(angle) >= 0.5, more = tilted ? 300 : 0;
     let page = image, [w, h] = [width, height];
     const by = (degrees) => { page = turn(page, w, h, degrees, fill); [w, h] = [page.width, page.height]; };
     if (onSide) by(90);
     if (tilted) by(angle);
-    let words = await ocr(page, w, h, wide);
+    let words = await ocr(page, w, h, attempt, more);
     if (onSide || strange(words)) {
       const first = page;
       by(180);
-      const again = await ocr(page, w, h, wide);
+      const again = await ocr(page, w, h, attempt, more);
       if (sense(again) > sense(words)) words = again; else page = first;
     }
     words = await lookAgain(page, words);
@@ -193,7 +198,7 @@ const Own = (() => {
     };
     const first = await draw(pages[0]);
     picture = first.toDataURL('image/jpeg', 0.8);
-    if (words.length >= 5) return { words, picture };
+    if (words.length >= 5) return { words, bill: Reader.parse(words), picture };
     const seen = [];  // a scan: there is no text inside the PDF, so read the picture
     let below = 0;
     for (const page of pages) {
@@ -201,7 +206,7 @@ const Own = (() => {
       seen.push(...await readImage(c, c.width, c.height, below));
       below += c.height;
     }
-    return { words: seen, picture };
+    return { words: seen, bill: Reader.parse(seen), picture };
   }
   const picture = async (file) => (await readPdf(file)).picture;
   async function read(file, onProgress) {
@@ -210,7 +215,12 @@ const Own = (() => {
     if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return readPdf(file).catch((e) => { throw e.message === 'offline' ? e : new Error('file'); });
     let image;
     try { image = await createImageBitmap(file); } catch { throw new Error('file'); }
-    return { words: await readImage(image, image.width, image.height), picture: URL.createObjectURL(file) };
+    const words = await readImage(image, image.width, image.height), bill = Reader.parse(words), others = [];
+    if (!bill.date || bill.total === null) {
+      for (let n = 1; n < TRIES.length; n += 1) others.push(Reader.parse(await readImage(image, image.width, image.height, 0, n)));
+      Reader.fillIn(bill, others);
+    }
+    return { words, bill, picture: URL.createObjectURL(file) };
   }
 
   /* form: what the person sees and can correct. Money is typed in taka. */

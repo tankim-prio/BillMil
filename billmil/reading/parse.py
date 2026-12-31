@@ -17,6 +17,7 @@ LABELS = {
     "bill_no": ["bill", "invoice", "memo", "বিল", "চালান", "মেমো", "ইনভয়েস"],
     "order_no": ["order", "po", "purchase", "অর্ডার", "আদেশ"],
     "date": ["date", "dated", "তারিখ"],
+    "other_date": ["due", "delivery", "order", "expiry", "ডেলিভারি", "অর্ডার", "শেষ", "মেয়াদ"],
     "total": ["total", "totalamount", "মোট", "সর্বমোট"],
     "not_total": ["qty", "quantity", "qtys", "item", "items", "saving", "savings", "points", "পরিমাণ", "সংখ্যা"],  # "Total items: 3"
     "best_total": ["grand", "net", "rounded", "payable", "due", "nett", "সর্বমোট", "প্রদেয়"],
@@ -312,6 +313,11 @@ def parse(words: list[Word]) -> ReadBill:
     if not _total(bill, totals, extras, signs, rounding):
         bill.doubt.append("total")
         bill.total = _likely_total(seen, extras, rounding, _sign_first if signs else choices)
+    elif not _paid_agrees(bill, seen):
+        bill.doubt.append("total")
+    dates = {d for row in rows if (d := find_date(" ".join(w.text for w in row))) and not has(row, "other_date")}
+    if dates - {bill.date} and "date" not in bill.doubt:  # two dates, and nothing tells which one is the date of the bill
+        bill.doubt.append("date")
     for name in ("supplier", "bill_no", "date"):
         if not getattr(bill, name) and name not in bill.doubt:
             bill.doubt.append(name)
@@ -333,6 +339,12 @@ def _doubt_date(bill: ReadBill, row: list[Word]) -> None:
     """No sum can prove a date, so a person looks when OCR was unsure or the second look saw another number."""
     if any(re.search(r"\d", w.text) and (w.confidence < SURE or w.other) for w in row if find_date(w.text) or re.fullmatch(r"\d{1,4}", w.text)):
         bill.doubt.append("date")
+
+
+def _paid_agrees(bill: ReadBill, seen: dict) -> bool:
+    """Cash minus change must be the total too, when the bill prints both. This finds a rounding that was not read."""
+    paid, back = ([money(t.partition(OR)[0]) for t in seen[k]] for k in ("handed", "change"))
+    return not (paid and back) or bill.total in {g - b for g in paid for b in back}
 
 
 def _likely_total(seen: dict, extras: dict, rounding: str, read) -> int | None:

@@ -2,36 +2,36 @@
  "embedder": "bge-m3",
  "tuned": {
   "questions": 73,
-  "right": 71,
+  "right": 72,
   "wrong": [
-   "কোন বিলের টাকা দিতে পারি?",
-   "what is the best phone to pay with"
+   "মেঘনার বিল দেখাও"
   ]
  },
  "tuned_later": {
   "questions": 40,
   "right": 37,
   "wrong": [
-   "কোন বিলগুলো ঠিক আছে?",
    "যমুনা ট্রান্সপোর্ট কত পায়?",
+   "Some cartons arrived torn, what is the process?",
    "We got 80 of 100 pieces, how much do we pay?"
   ]
  },
- "new": {
+ "tuned_last": {
   "questions": 71,
-  "right": 60,
+  "right": 71,
+  "wrong": []
+ },
+ "new": {
+  "questions": 70,
+  "right": 63,
   "wrong": [
-   "Bills with a date that is close",
-   "What have we already settled?",
-   "পরিশোধ করা বিলগুলো দেখাও",
-   "What are our usual payment terms?",
-   "They charge more than we agreed, what now?",
-   "Ten boxes never came, do we pay the full bill?",
-   "সব মাল না এলে বিলের কী হবে?",
-   "সময়মতো মাল না দিলে কি টাকা কম দেওয়া যায়?",
-   "What is the salary of the manager?",
-   "বাসের ভাড়া কত?",
-   "পাসপোর্ট করতে কী লাগে?"
+   "Which ones should go back to the supplier?",
+   "What did the check find today?",
+   "কোন বিল সাপ্লায়ারকে ফেরত পাঠানো উচিত?",
+   "Where do we stand with Jamuna Transport?",
+   "কর্ণফুলীর সব বিল দেখাও",
+   "তিতাস কেমিক্যালসের অবস্থা কী?",
+   "Do we ask a new company for its tax number?"
   ]
  },
  "picked_right": "20/24",

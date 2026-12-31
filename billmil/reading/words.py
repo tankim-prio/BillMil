@@ -5,8 +5,9 @@ import io
 import re
 from dataclasses import dataclass, replace
 
-WIDE, WIDE_TURNED = 1400, 1700  # small photos read better when enlarged to this width
-BLUR = 0.8
+# How Tesseract is asked to read: its page mode, a little blur that joins the dots of cheap printers, and the width in
+# pixels to which small photos are enlarged. The later ones are used when the first gives no date or no total.
+TRIES = ((6, 0.8, 1400), (4, 0.8, 1400), (6, 0.0, 1000))
 MAX_PAGES = 5
 MAX_PIXELS = 40_000_000
 
@@ -26,10 +27,10 @@ class CannotRead(ValueError):
     """The file is not a readable photo or PDF."""
 
 
-def from_file(data: bytes, languages: str = "eng+ben") -> list[Word]:
-    """A PDF with real text is read directly. Everything else goes through OCR."""
+def from_file(data: bytes, attempt: int = 0) -> list[Word]:
+    """A PDF with real text is read directly. Everything else goes through OCR. attempt: see TRIES."""
     if data[:5] == b"%PDF-":
-        return _from_pdf(data, languages)
+        return _from_pdf(data, attempt)
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     try:
@@ -39,7 +40,7 @@ def from_file(data: bytes, languages: str = "eng+ben") -> list[Word]:
         image = ImageOps.exif_transpose(image).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
         raise CannotRead("The file is not a photo or PDF.") from e
-    return from_image(image, languages)
+    return from_image(image, attempt)
 
 
 def straighten(image) -> tuple[object, bool, bool]:
@@ -86,18 +87,18 @@ def _strange(words: list[Word]) -> bool:
     return _sense(words) < 600 or sum(w.confidence for w in words) < 75 * len(words)
 
 
-def from_image(image, languages: str = "eng+ben") -> list[Word]:
+def from_image(image, attempt: int = 0) -> list[Word]:
     """Reads a photo, also when it is dark, slanted, tilted, on its side or upside down."""
     from .photo import flat
 
     image, tilted, on_side = straighten(flat(image))
-    wide = WIDE_TURNED if tilted else WIDE
-    words = _ocr(image, languages, wide)
+    more = 300 if tilted else 0  # pixels, because turning a photo makes it less sharp
+    words = _ocr(image, attempt, more)
     if on_side or _strange(words):
-        turned = _ocr(image.rotate(180), languages, wide)
+        turned = _ocr(image.rotate(180), attempt, more)
         if _sense(turned) > _sense(words):
             image, words = image.rotate(180), turned
-    return look_again(image, words) if languages == "eng+ben" else words
+    return look_again(image, words)
 
 
 BANGLA, LATIN = "০১২৩৪৫৬৭৮৯", "0123456789"
@@ -183,16 +184,16 @@ def second_opinion(w: Word, text: str, sure: float, code: str, code_sure: float)
     return replace(w, text=text, other=w.text if keep else "", confidence=sure)
 
 
-def _ocr(image, languages: str, wide: int) -> list[Word]:
+def _ocr(image, attempt: int, more: int) -> list[Word]:
     import pytesseract
     from PIL import ImageFilter
 
-    scale = max(1.0, wide / image.width)
+    mode, blur, wide = TRIES[attempt]
+    scale = max(1.0, (wide + more) / image.width)
     if scale > 1:
         image = image.resize((round(image.width * scale), round(image.height * scale)))
-    # A little blur joins the dots of cheap printers. Real shop receipts need this.
-    image = image.convert("L").filter(ImageFilter.GaussianBlur(BLUR))
-    d = pytesseract.image_to_data(image, lang=languages, config="--psm 6 -c preserve_interword_spaces=1",
+    image = image.convert("L").filter(ImageFilter.GaussianBlur(blur))
+    d = pytesseract.image_to_data(image, lang="eng+ben", config=f"--psm {mode} -c preserve_interword_spaces=1",
                                   output_type=pytesseract.Output.DICT)
     words = []
     for text, conf, x, y, w, h in zip(d["text"], d["conf"], d["left"], d["top"], d["width"], d["height"]):
@@ -201,7 +202,7 @@ def _ocr(image, languages: str, wide: int) -> list[Word]:
     return words
 
 
-def _from_pdf(data: bytes, languages: str) -> list[Word]:
+def _from_pdf(data: bytes, attempt: int) -> list[Word]:
     import pdfplumber
     import pypdfium2
 
@@ -219,7 +220,7 @@ def _from_pdf(data: bytes, languages: str) -> list[Word]:
         for n in range(min(len(document), MAX_PAGES)):
             image = document[n].render(scale=2.5).to_pil().convert("RGB")
             words += [Word(w.text, w.x0, w.y0 + top, w.x1, w.y1 + top, w.confidence, w.other)
-                      for w in from_image(image, languages)]
+                      for w in from_image(image, attempt)]
             top += image.height
     except CannotRead:
         raise

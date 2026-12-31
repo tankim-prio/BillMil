@@ -4,7 +4,7 @@ git clone --depth 1 https://github.com/zzzDavid/ICDAR-2019-SROIE
 python -m eval.real_receipts ICDAR-2019-SROIE/data          (needs Tesseract; about 25 minutes)
 
 The receipts are split in two by their name. The first half was used to improve the
-rules. The second half was scored only once before and once after, so its score is the honest one.
+rules. The second half was only scored, a few times, and never looked at, so its score is the honest one.
 The receipts are not copied into this project. Only the totals below are saved.
 """
 from __future__ import annotations
@@ -20,8 +20,7 @@ from pathlib import Path
 
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 from billmil.link import likeness  # noqa: E402
-from billmil.reading.parse import parse  # noqa: E402
-from billmil.reading.words import from_file  # noqa: E402
+from billmil.reading import read_bill  # noqa: E402
 
 RESULT = Path(__file__).resolve().parent / "results" / "real_receipts.json"
 FORMS = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y", "%d.%m.%y", "%d %b %Y", "%d-%b-%Y", "%d-%b-%y", "%d %b %y",
@@ -58,7 +57,7 @@ def score(rows: list[tuple[dict, object]]) -> dict:
 
 def read(job: tuple[Path, str]) -> tuple[dict, object]:
     folder, name = job
-    return json.loads((folder / "key" / f"{name}.json").read_text(encoding="utf-8")), parse(from_file((folder / "img" / f"{name}.jpg").read_bytes()))
+    return json.loads((folder / "key" / f"{name}.json").read_text(encoding="utf-8")), read_bill((folder / "img" / f"{name}.jpg").read_bytes())[0]
 
 
 if __name__ == "__main__":

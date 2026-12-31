@@ -108,14 +108,39 @@ def test_a_plain_scan_is_left_alone():
     assert find_paper(scan) is None and even_light(scan) is scan
 
 
-def test_a_second_look_replaces_letters_but_keeps_both_numbers():
-    from billmil.reading.words import BANGLA, second_opinion
+def test_the_network_corrects_tesseract():
+    from billmil.reading.words import second_opinion
 
-    assert second_opinion(Word("GAR", 0, 0, 9, 9, 50), "৫৯২", 90, BANGLA).text == "৫৯২"
-    both = second_opinion(Word("৪৮০", 0, 0, 9, 9, 90), "৪৬০", 60, BANGLA)
-    assert (both.text, both.other) == ("৪৮০", "৪৬০")
-    code = second_opinion(Word("KP-৩৪০", 0, 0, 9, 9, 90), "-৩৮০", 90, BANGLA)
-    assert code.text == "KP-৩৮০" and code.confidence < 75  # they do not agree, so a person looks
+    look = lambda text, sure, read, conf, code="": second_opinion(Word(text, 0, 0, 9, 9, sure), read, conf, code, conf)  # noqa: E731
+    assert look("GAR", 50, "৫৯২", 99).text == "৫৯২"
+    assert look("the", 50, "7", 30).text == "the"  # not sure enough to turn a word into a number
+    signed = look("৮১,২০০", 90, "৳১,২০০", 95)
+    assert (signed.text, signed.other) == ("৳১,২০০", "")  # the 8 was a taka sign
+    both = look("৪৮০", 90, "৪৬০", 80)
+    assert (both.text, both.other) == ("৪৬০", "৪৮০")
+    assert look("KP-৩৪০", 90, "-৩৮০", 90, "KP-৩৮০").confidence < 75  # they do not agree, so a person looks
+    assert look("20-380", 90, "-380", 99, "PO-380").text == "PO-380"
+    assert look("05/11/2026", 90, "06/11/2026", 60).other == "06/11/2026"
+
+
+def test_the_network_reads_a_font_it_knows():
+    from PIL import Image, ImageDraw, ImageFont
+
+    from billmil.reading.numbers import LETTERS, read
+
+    font = ImageFont.truetype(str(SAMPLES.parents[1] / "training" / "fonts" / "hind-siliguri-bengali-400.ttf"), 30)
+    page = Image.new("L", (400, 80), 240)
+    ImageDraw.Draw(page).text((20, 60), "৳১২৩৪৫", font=font, fill=20, anchor="ls")
+    assert read(page, [ImageDraw.Draw(page).textbbox((20, 60), "৳১২৩৪৫", font=font, anchor="ls")], (LETTERS,))[0][0][0] == "৳১২৩৪৫"
+
+
+def test_a_missing_date_comes_from_another_try_but_stays_marked():
+    from billmil.reading import fill_in
+    from billmil.reading.parse import ReadBill
+
+    bill = ReadBill(total=500, doubt=["date"])
+    fill_in(bill, [ReadBill(date="2026-05-01", total=900), ReadBill(date="2026-05-01")])
+    assert (bill.date, bill.total, bill.doubt) == ("2026-05-01", 500, ["date"])
 
 
 def test_a_misread_digit_is_repaired_and_doubted():
@@ -147,14 +172,15 @@ def test_service_charge_is_not_change():
     assert bill.total == 5780
 
 
-@needs_ocr
-def test_a_page_with_very_many_numbers_does_not_crash():
-    from PIL import Image
+def test_what_contradicts_the_bill_is_marked():
+    def bill(*rows):
+        return parse([Word(w, 100 * i, 40 * y, 100 * i + 80, 40 * y + 20, 95) for y, row in enumerate(rows) for i, w in enumerate(row.split())])
 
-    from billmil.reading.words import look_again
-
-    many = [Word("12", 10, 10, 40, 30, 90) for _ in range(500)]
-    assert len(look_again(Image.new("RGB", (400, 400), "white"), many)) == 500
+    goods = ("Item Qty Price Amount", "Rope 2 50 100", "Total 100")
+    assert "date" not in bill("Date 05/01/2026", *goods, "Due 05/02/2026").doubt
+    assert "date" in bill("Date 05/01/2026", *goods, "Printed 07/01/2026").doubt
+    assert "total" not in bill("Date 05/01/2026", *goods, "Cash 150", "Change 50").doubt
+    assert "total" in bill("Date 05/01/2026", *goods, "Cash 150", "Change 48").doubt
 
 
 def test_price_may_come_before_quantity():

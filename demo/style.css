@@ -142,3 +142,4 @@ progress{width:100%;height:14px;margin-top:14px;accent-color:var(--green)}
 .three{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}
 .good{background:var(--ok);color:var(--ok-ink)}
 .done .row .row{gap:8px}
+@media (max-width:400px){table{font-size:14px}th,td{padding-left:3px;padding-right:3px}}

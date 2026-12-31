@@ -3,7 +3,7 @@
  "runs": 10,
  "found_what_was_needed": "10/10",
  "tools_used_on_average": 3.8,
- "median_seconds": 12.05,
+ "median_seconds": 12.3,
  "details": [
   {
    "bill": "PT-1042",
@@ -23,7 +23,7 @@
    ],
    "found_what_was_needed": true,
    "message": "We checked your bill PT-1042. Sewing thread, cone: the bill says 120, we received 100. Please send a corrected bill.",
-   "seconds": 29.3
+   "seconds": 31.1
   },
   {
    "bill": "PT-1042",
@@ -43,7 +43,7 @@
    ],
    "found_what_was_needed": true,
    "message": "আপনাদের PT-1042 বিলটা দেখেছি। “সেলাই সুতা, কোন”: বিলে 120, আমরা পেয়েছি 100। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 7.6
+   "seconds": 7.7
   },
   {
    "bill": "MP-218",
@@ -59,7 +59,7 @@
    ],
    "found_what_was_needed": true,
    "message": "We checked your bill MP-218. We already paid this bill on 2026-12-05. We are closing this copy.",
-   "seconds": 9.9
+   "seconds": 10.2
   },
   {
    "bill": "MP-218",
@@ -75,7 +75,7 @@
    ],
    "found_what_was_needed": true,
    "message": "আপনাদের MP-218 বিলটা দেখেছি। এই বিলের টাকা আমরা দিয়েছি 2026-12-05 তারিখে। তাই এই কপিটা বাতিল করছি।",
-   "seconds": 6.6
+   "seconds": 7.0
   },
   {
    "bill": "SE-90",
@@ -95,7 +95,7 @@
    ],
    "found_what_was_needed": true,
    "message": "We checked your bill SE-90. The goods have not arrived yet. Please tell us when they will come.",
-   "seconds": 22.1
+   "seconds": 22.2
   },
   {
    "bill": "SE-90",
@@ -115,7 +115,7 @@
    ],
    "found_what_was_needed": true,
    "message": "আপনাদের SE-90 বিলটা দেখেছি। মাল এখনো আসেনি। কবে পাঠাবেন জানালে ভালো হয়।",
-   "seconds": 14.1
+   "seconds": 14.3
   },
   {
    "bill": "KP-401",
@@ -153,7 +153,7 @@
    ],
    "found_what_was_needed": true,
    "message": "আপনাদের KP-401 বিলটা দেখেছি। “এ৪ কাগজ, রিম”: বিলে দাম ৳550, অর্ডারে ৳520। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 10.0
+   "seconds": 10.3
   },
   {
    "bill": "TC-90",
@@ -191,7 +191,7 @@
    ],
    "found_what_was_needed": true,
    "message": "আপনাদের TC-90 বিলটা দেখেছি। এর কোনো অর্ডার আমরা খুঁজে পাইনি। দয়া করে সংশোধিত বিল পাঠান।",
-   "seconds": 7.7
+   "seconds": 7.6
   }
  ]
 }

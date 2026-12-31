@@ -257,7 +257,7 @@ function tests() {
   if (Q) {
     const sets = { clean: { rules: Q.test, ...(M ? { no_lora: M.test.no_lora, lora: M.test.lora } : {}) }, hard: { rules: Q.hard, ...(M ? { no_lora: M.hard.no_lora, lora: M.hard.lora } : {}) } };
     const row = (name, k) => `<tr><th scope="row">${t(name)}</th>${['en', 'bn'].map((l) => `<td class="n">${pc(sets.clean[k][l].f1)}</td><td class="n">${pc(sets.clean[k][l].bills_fully_right)}</td>`).join('')}<td class="n">${pc(sets.hard[k].all.f1)}</td><td class="n">${num(sets.clean[k].all.wrong_without_warning + sets.hard[k].all.wrong_without_warning)}</td></tr>`;
-    box(T.reading, `<p class="small">${t(T.readingNote, { n: Q.test.all.bills, h: Q.hard.all.bills })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th colspan="2" class="n">${t(T.en)}</th><th colspan="2" class="n">${t(T.bn)}</th><th class="n">${t(T.hard)}</th><th></th></tr><tr><th>${t(T.method)}</th>${[0, 1].map(() => `<th class="n">${t(T.fields)}</th><th class="n">${t(T.perfect)}</th>`).join('')}<th class="n">${t(T.fields)}</th><th class="n">${t(T.silent)}</th></tr></thead><tbody>${row(T.rules, 'rules')}${M ? row(T.noLora, 'no_lora') + row(T.lora, 'lora') : ''}</tbody></table></div>${M ? `<p style="margin-top:12px">${t(T.loraText, { a: digits((M.cord_test_word_f1.no_lora * 100).toFixed(0)), b: digits((M.cord_test_word_f1.lora * 100).toFixed(0)), n: num(M.trained_numbers.lora), all: num(Math.round(M.all_numbers / 1e6)) })}</p>` : ''}`);
+    box(T.reading, `<p class="small">${t(T.readingNote, { n: Q.test.all.bills, h: Q.hard.all.bills, f: Q.fonts.all.bills, g: pc(Q.fonts.all.bills_fully_right) })}</p><div class="scroll"><table class="tight"><thead><tr><th></th><th colspan="2" class="n">${t(T.en)}</th><th colspan="2" class="n">${t(T.bn)}</th><th class="n">${t(T.hard)}</th><th></th></tr><tr><th>${t(T.method)}</th>${[0, 1].map(() => `<th class="n">${t(T.fields)}</th><th class="n">${t(T.perfect)}</th>`).join('')}<th class="n">${t(T.fields)}</th><th class="n">${t(T.silent)}</th></tr></thead><tbody>${row(T.rules, 'rules')}${M ? row(T.noLora, 'no_lora') + row(T.lora, 'lora') : ''}</tbody></table></div>${M ? `<p style="margin-top:12px">${t(T.loraText, { a: digits((M.cord_test_word_f1.no_lora * 100).toFixed(0)), b: digits((M.cord_test_word_f1.lora * 100).toFixed(0)), n: num(M.trained_numbers.lora), all: num(Math.round(M.all_numbers / 1e6)) })}</p>` : ''}`);
   }
   if (K) box(T.ask, `<p>${t(T.askText, { a: K.new.right, n: K.new.questions, b: K.tuned.right + K.tuned_later.right + K.tuned_last.right, m: K.tuned.questions + K.tuned_later.questions + K.tuned_last.questions })}${A ? ` ${t(T.ragText, { a: A.new.right, n: A.new.questions, w: part(A.picked_right) })}` : ''}</p>`);
   if (G) box(T.agent, `<p>${t(T.agentText, { found: part(G.found_what_was_needed), used: G.tools_used_on_average })}</p>`);
@@ -310,7 +310,7 @@ async function readOwn(file) {
       picture = file.type.startsWith('image/') ? URL.createObjectURL(file) : (await Own.picture(file));
     } else {
       const r = await Own.read(file, (p) => { if (state.own === o) { o.done = p; draw(); } });
-      bill = Reader.parse(r.words); picture = r.picture;
+      bill = r.bill; picture = r.picture;
     }
     if (!bill.lines.length && !bill.bill_no && bill.total === null) throw new Error('nothing');
     if (state.own !== o) return;
