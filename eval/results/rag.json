@@ -34,8 +34,8 @@
    "Do we ask a new company for its tax number?"
   ]
  },
- "picked_right": "20/24",
- "median_seconds": 1.9,
+ "picked_right": "21/24",
+ "median_seconds": 2.0,
  "picked": [
   {
    "question": "Who has to sign off a 2 lakh bill?",
@@ -63,10 +63,9 @@
   {
    "question": "ম্যানেজার একা কত টাকা পর্যন্ত ছাড়তে পারেন?",
    "picked": [
-    1,
-    2
+    1
    ],
-   "right": false
+   "right": true
   },
   {
    "question": "Supplier wants an advance, is that allowed?",
@@ -168,8 +167,7 @@
   {
    "question": "The delivery was incomplete",
    "picked": [
-    1,
-    2
+    1
    ],
    "right": true
   },
@@ -183,8 +181,7 @@
   {
    "question": "সব মাল না এলে বিলের কী হবে?",
    "picked": [
-    1,
-    2
+    1
    ],
    "right": true
   },
