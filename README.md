@@ -163,7 +163,7 @@ tests/            tests for the rules, server and page
 ## Limits
 
 - I have measured it on real English shop receipts, but not yet on real supplier bills from Bangladesh, and not on real Bangla bills.
-- Bangla is read less well than English: about 1 in 10 made-up Bangla bills has a wrong number, and names need a correction more often. Handwriting is not supported. A person checks the values before a bill is compared.
+- Bangla is read less well than English: about 1 in 10 made-up Bangla bills has a wrong number, and names need a correction more often. These scores are from the server. The demo in the browser reads Bangla less well: in a small test in Chrome, every number was right on all English bills but on only about two thirds of the Bangla ones. Handwriting is not supported. A person checks the values before a bill is compared.
 - A number can still be misread without a warning. None of the made-up test photos had this, but 1 of the 295 real receipts did.
 - The server speaks plain HTTP, so Docker opens it only on your own computer. Put it behind HTTPS before you share it.
 - The demo on GitHub Pages forgets your decisions when you refresh. The server keeps them.
